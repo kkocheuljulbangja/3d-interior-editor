@@ -144,6 +144,8 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         body: JSON.stringify({
           imageBase64: image.dataUrl,
           mimeType: image.mimeType,
+          imageWidth: image.width,
+          imageHeight: image.height,
           ceilingHeightMm: state.project.meta.ceilingHeightMm,
           userNote: options?.userNote,
           answers: answered,
@@ -165,31 +167,11 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
       }
 
       const newProject = data.project as FloorPlanProject;
-      // 생성된 벽의 전체 범위를 계산해 업로드 이미지를 밑그림으로 자동 정렬
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const w of newProject.walls) {
-        minX = Math.min(minX, w.start.x, w.end.x);
-        maxX = Math.max(maxX, w.start.x, w.end.x);
-        minY = Math.min(minY, w.start.y, w.end.y);
-        maxY = Math.max(maxY, w.start.y, w.end.y);
-      }
-      const planW = Math.max(1000, maxX - minX);
-      const box = data.underlayBox || {
-        minXRatio: 0.08,
-        maxXRatio: 0.92,
-        minYRatio: 0.12,
-        maxYRatio: 0.88,
+      const align = data.underlayAlignment || {
+        offsetXMm: 0,
+        offsetYMm: 0,
+        pixelsPerMm: image.width / 14000,
       };
-      const usedWidthPx = Math.max(
-        50,
-        image.width * Math.max(0.2, (box.maxXRatio ?? 0.92) - (box.minXRatio ?? 0.08))
-      );
-      const pixelsPerMm = usedWidthPx / planW;
-      const offsetXMm = minX - (image.width * (box.minXRatio ?? 0.08)) / pixelsPerMm;
-      const offsetYMm = minY - (image.height * (box.minYRatio ?? 0.12)) / pixelsPerMm;
 
       set((s) => ({
         history: [...s.history.slice(-19), cloneProject(s.project)],
@@ -199,9 +181,9 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
           dataUrl: image.dataUrl,
           naturalWidth: image.width,
           naturalHeight: image.height,
-          offsetXMm,
-          offsetYMm,
-          pixelsPerMm,
+          offsetXMm: align.offsetXMm,
+          offsetYMm: align.offsetYMm,
+          pixelsPerMm: align.pixelsPerMm,
           opacity: 0.38,
           visible: true,
         },

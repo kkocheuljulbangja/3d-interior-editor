@@ -3,8 +3,13 @@ import express from 'express';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
-const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim();
-const FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview').trim();
+const FALLBACK_MODELS = [
+  'gemini-3.1-pro-preview',
+  'gemini-pro-latest',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+];
 
 app.use(express.json({ limit: '25mb' }));
 
@@ -21,176 +26,258 @@ function buildSystemPrompt(ceilingHeightMm, userNote, answers, previousProject) 
     Array.isArray(answers) && answers.length > 0
       ? `\n\n[사용자가 추가로 알려준 실제 치수/보정 정보]\n${answers
           .map((a) => `- ${a.question} => 사용자 답변: ${a.answer}`)
-          .join('\n')}\n위 사용자 답변을 최우선으로 반영해 전체 벽 좌표와 방 다각형을 정확히 재조정하세요.`
+          .join('\n')}\n위 사용자 답변을 최우선으로 반영해 치수와 축척(calibration)을 정확히 재조정하세요.`
       : '';
 
   const prevText = previousProject
-    ? `\n\n[이전 초안 JSON 참고]\n${JSON.stringify(previousProject).slice(0, 8000)}`
+    ? `\n\n[이전 초안 요약 참고]\n방 ${previousProject.rooms?.length || 0}개, 벽 ${previousProject.walls?.length || 0}개`
     : '';
 
-  return `당신은 한국 아파트 및 주거 공간 평면도를 정밀하게 해독해 3D 인테리어 에디터용 표준 JSON으로 변환하는 건축 도면 AI 전문가입니다.
+  return `당신은 아파트 및 주택 평면도 이미지를 픽셀 수준으로 정밀하게 해독하는 건축 CAD 전문 AI입니다.
 
-[목표]
-사용자가 업로드한 평면도 이미지에서 외벽(돌출부·사선 외벽 포함), 내벽, 모든 방 구획(거실, 안방, 침실, 주방, 복도, 욕실, 발코니, 드레스룸, 현관 등), 문(door), 창문(window), 미닫이문(sliding_door)을 빠짐없이 추출해 mm 단위 좌표계로 변환하세요.
+[가장 중요한 좌표 규칙: 이미지 정규화 좌표 0~1000 사용]
+- 절대 머릿속으로 mm 좌표를 대충 추정하지 마세요!
+- 모든 벽의 시작점/끝점과 방의 꼭짓점은 **업로드된 이미지 자체의 정규화 좌표 (nx, ny)**로 출력하세요.
+  - nx: 이미지 왼쪽 끝 = 0, 오른쪽 끝 = 1000
+  - ny: 이미지 위쪽 끝 = 0, 아래쪽 끝 = 1000
+- 도면에서 가장 선명하게 읽히는 대표 치수 1개(예: 거실 가로 4800mm)의 양 끝점을 calibration.p1, calibration.p2 (nx, ny)와 realLengthMm으로 정확히 표시하세요. 서버가 이 기준선으로 모든 좌표를 오차 없이 mm로 자동 환산합니다.
 
-[좌표 및 치수 규칙]
-1. 단위는 반드시 밀리미터(mm) 정수입니다.
-2. 도면의 좌상단 벽 모서리 근처를 (0, 0) 기준으로 두고 오른쪽이 +x, 아래쪽이 +y입니다.
-3. 도면에 적힌 실제 치수(예: 4800x5470, 3300x4300 등)가 보이면 그 숫자를 절대 기준으로 축척을 맞추세요.
-4. 가구 그림에 가려지거나 해상도가 낮아 정확히 안 보이는 공간은 전체 도면 비율과 한국 아파트 표준 치수로 합리적으로 추정해 좌표로 완성하고, 방 이름 뒤에 "(추정)"을 붙이세요.
-5. 사선 외벽이나 기둥이 있으면 직사각형으로 억지 단순화하지 말고 실제 기울어진 시작점/끝점 좌표와 다각형 꼭짓점으로 표현하세요.
-6. 서로 만나는 벽의 끝점 좌표는 정확히 일치시켜 3D에서 틈이 생기지 않게 하세요.
-7. 천장고(ceilingHeightMm)는 ${ceilingHeightMm || 2300}mm로 설정하세요.
-8. 개구부(openings)의 offsetMm는 해당 벽의 start에서 개구부 중심까지의 거리(mm)이며, 벽 길이 안쪽에 위치해야 합니다.
-   - door: widthMm 800~1000, heightMm 2050~2150, sillHeightMm 0
-   - window: widthMm 1200~3800, heightMm 1200~2100, sillHeightMm 100~950
-   - sliding_door: widthMm 1200~2400, heightMm 2100, sillHeightMm 0
-9. wall materialId는 'warm-white' | 'light-gray' | 'beige' | 'point-sage' 중 하나, room floorMaterialId는 'beige-porcelain' | 'natural-wood' | 'walnut-wood' | 'herringbone' 중 하나를 선택하세요.
-10. 추정했거나 확인이 필요한 치수는 최대 4개 이내의 친근하고 쉬운 한국어 질문(questions)으로 정리해 주세요.
+[누락 방지 필수 규칙]
+1. **외벽 완전 폐합**: 집 전체를 감싸는 외벽(좌측, 우측, 상단, 하단, 돌출된 욕실/발코니, 우측/좌측 사선 외벽)을 **단 한 면도 빠뜨리지 말고** 모두 벽으로 연결해 완전히 닫힌 외곽을 만드세요. (공용 계단실·엘리베이터는 제외하고 전용 세대 내부만 추적)
+2. **모든 내부 구획 벽**: 거실, 안방, 안방 확장, 침실(방2, 방3, 방4 등), 주방, 복도, 욕실(부부욕실/공용욕실), 드레스룸, 발코니, 다용도실, 현관을 나누는 내부 벽을 빠짐없이 추적하세요. (일반 아파트 기준 최소 20~35개의 벽이 나와야 정상입니다.)
+3. **사선 외벽 정확히 추적**: 기울어진 사선 외벽이 있으면 시작점(nx, ny)과 끝점(nx, ny)의 실제 기울기를 그대로 따르세요.
+4. **벽 끝점 일치**: 교차하거나 만나는 벽의 끝점 (nx, ny) 좌표를 정확히 같은 값으로 맞추세요.
+5. **개구부(문·창문·미닫이문)**:
+   - 벽의 start→end 방향 비율 offsetRatio (0.15 ~ 0.85)로 위치를 지정하세요.
+   - type: "door" | "window" | "sliding_door"
+   - widthMm, heightMm, sillHeightMm을 건축 표준(문: 폭900/높이2100/하단0, 거실창: 폭3200~3800/높이2100/하단100, 방창: 폭1400~2000/높이1300~1600/하단600~900)에 맞게 넣으세요.
+6. **방 다각형(rooms)**: 세대 내 모든 방·거실·주방/복도·욕실·발코니·현관을 다각형(polygon)으로 빠짐없이 포함하고, 치수가 가려져 추정된 방 이름 뒤에는 "(추정)"을 붙이세요.
+7. **질문(questions)**: 도면에서 가구에 가려졌거나 흐려서 확실치 않은 치수만 최대 4개의 쉬운 한국어 질문으로 정리하세요.
+8. materialId는 'warm-white' | 'light-gray' | 'beige' | 'point-sage' 중 하나, floorMaterialId는 'beige-porcelain' | 'natural-wood' | 'walnut-wood' | 'herringbone' 중 하나를 쓰세요.
 
-[출력 JSON 형식 - 반드시 아래 스키마 그대로 순수 JSON만 반환]
+[출력 JSON 형식 - 순수 JSON만 반환]
 {
-  "summary": "인식 결과를 쉬운 한국어 1~2문장으로 요약",
-  "underlayBox": {
-    "minXRatio": 0.06,
-    "maxXRatio": 0.88,
-    "minYRatio": 0.25,
-    "maxYRatio": 0.91
+  "summary": "인식된 방 개수와 주요 특징을 쉬운 한국어 1~2문장으로 요약",
+  "calibration": {
+    "label": "거실 가로",
+    "p1": { "nx": 322, "ny": 612 },
+    "p2": { "nx": 550, "ny": 612 },
+    "realLengthMm": 4800
   },
   "questions": [
     {
       "id": "q1",
       "targetRoomName": "방2 (추정)",
-      "question": "방2 세로 길이가 가려져 있어서 5470mm로 추정했어. 실제 길이를 알면 알려줄래?",
+      "question": "방2 세로 길이가 가구에 가려져 있어 도면 비율로 추정했어. 실제 치수를 알면 알려줄래?",
       "estimatedText": "약 2700 x 5470mm"
     }
   ],
-  "project": {
-    "version": "1.0",
-    "meta": {
-      "name": "AI 자동 변환 도면",
-      "unit": "mm",
-      "ceilingHeightMm": ${ceilingHeightMm || 2300},
-      "scalePixelPerMm": null,
-      "underlayOpacity": 0.4
-    },
-    "walls": [
-      {
-        "id": "w_1",
-        "start": { "x": 0, "y": 0 },
-        "end": { "x": 4800, "y": 0 },
-        "thicknessMm": 200,
-        "materialId": "warm-white",
-        "openings": [
-          {
-            "id": "op_1",
-            "type": "window",
-            "offsetMm": 2400,
-            "widthMm": 3200,
-            "heightMm": 2000,
-            "sillHeightMm": 150
-          }
-        ]
-      }
-    ],
-    "rooms": [
-      {
-        "id": "r_1",
-        "name": "거실",
-        "polygon": [
-          { "x": 0, "y": 0 },
-          { "x": 4800, "y": 0 },
-          { "x": 4800, "y": 5470 },
-          { "x": 0, "y": 5470 }
-        ],
-        "floorMaterialId": "beige-porcelain"
-      }
-    ],
-    "furniture": []
-  }
+  "walls": [
+    {
+      "id": "w_1",
+      "start": { "nx": 64, "ny": 278 },
+      "end": { "nx": 64, "ny": 774 },
+      "thicknessMm": 200,
+      "materialId": "warm-white",
+      "openings": [
+        {
+          "id": "op_1",
+          "type": "window",
+          "offsetRatio": 0.5,
+          "widthMm": 1600,
+          "heightMm": 1400,
+          "sillHeightMm": 750
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r_1",
+      "name": "거실",
+      "polygon": [
+        { "nx": 322, "ny": 612 },
+        { "nx": 550, "ny": 612 },
+        { "nx": 550, "ny": 910 },
+        { "nx": 322, "ny": 910 }
+      ],
+      "floorMaterialId": "beige-porcelain"
+    }
+  ]
 }${userNote ? `\n\n[사용자 추가 메모]\n${userNote}` : ''}${answersText}${prevText}`;
 }
 
-function normalizeProject(rawProject, fallbackCeiling = 2300) {
-  const walls = Array.isArray(rawProject?.walls)
-    ? rawProject.walls
-        .filter((w) => w?.start && w?.end)
-        .map((w, idx) => {
-          const sx = Math.round(Number(w.start.x) || 0);
-          const sy = Math.round(Number(w.start.y) || 0);
-          const ex = Math.round(Number(w.end.x) || 0);
-          const ey = Math.round(Number(w.end.y) || 0);
-          const wallLen = Math.hypot(ex - sx, ey - sy);
-          const openings = Array.isArray(w.openings)
-            ? w.openings
-                .map((op, oIdx) => {
-                  const type = ['door', 'window', 'sliding_door'].includes(op?.type)
-                    ? op.type
-                    : 'door';
-                  const widthMm = Math.max(
-                    400,
-                    Math.min(wallLen - 100, Math.round(Number(op.widthMm) || 900))
-                  );
-                  const offsetMm = Math.max(
-                    widthMm / 2 + 50,
-                    Math.min(
-                      wallLen - widthMm / 2 - 50,
-                      Math.round(Number(op.offsetMm) || wallLen / 2)
-                    )
-                  );
-                  return {
-                    id: String(op.id || `op_${idx}_${oIdx}`),
-                    type,
-                    offsetMm: Math.round(offsetMm),
-                    widthMm: Math.round(widthMm),
-                    heightMm: Math.max(600, Math.min(2400, Math.round(Number(op.heightMm) || 2100))),
-                    sillHeightMm: Math.max(0, Math.min(1800, Math.round(Number(op.sillHeightMm) || 0))),
-                  };
-                })
-                .filter(() => wallLen > 500)
-            : [];
+/**
+ * 0~1000 정규화 이미지 좌표를 calibration 기준선으로 정확한 mm 좌표로 변환하고
+ * 가까운 벽 끝점을 자동 자석 스냅해 3D 틈을 제거합니다.
+ */
+function convertNormalizedToProject(parsed, imageWidth, imageHeight, fallbackCeiling = 2300) {
+  const imgW = Math.max(100, Number(imageWidth) || 1000);
+  const imgH = Math.max(100, Number(imageHeight) || 1000);
 
-          return {
-            id: String(w.id || `w_${idx + 1}`),
-            start: { x: sx, y: sy },
-            end: { x: ex, y: ey },
-            thicknessMm: Math.max(80, Math.min(400, Math.round(Number(w.thicknessMm) || 150))),
-            materialId: w.materialId || 'warm-white',
-            openings,
-          };
-        })
-        .filter((w) => Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) >= 150)
-    : [];
+  const rawWalls = Array.isArray(parsed?.walls) ? parsed.walls : [];
+  const rawRooms = Array.isArray(parsed?.rooms) ? parsed.rooms : [];
 
-  const rooms = Array.isArray(rawProject?.rooms)
-    ? rawProject.rooms
-        .filter((r) => Array.isArray(r?.polygon) && r.polygon.length >= 3)
-        .map((r, idx) => ({
-          id: String(r.id || `r_${idx + 1}`),
-          name: String(r.name || `방 ${idx + 1}`),
-          polygon: r.polygon.map((p) => ({
-            x: Math.round(Number(p.x) || 0),
-            y: Math.round(Number(p.y) || 0),
-          })),
-          floorMaterialId: r.floorMaterialId || 'natural-wood',
-        }))
-    : [];
+  // 1. 픽셀 -> mm 축척(mmPerPixel) 계산
+  let mmPerPixel = 14000 / imgW; // fallback: 전체 폭 약 14m
+  const cal = parsed?.calibration;
+  if (cal?.p1 && cal?.p2 && Number(cal.realLengthMm) >= 500) {
+    const px1 = ((Number(cal.p1.nx) || 0) / 1000) * imgW;
+    const py1 = ((Number(cal.p1.ny) || 0) / 1000) * imgH;
+    const px2 = ((Number(cal.p2.nx) || 0) / 1000) * imgW;
+    const py2 = ((Number(cal.p2.ny) || 0) / 1000) * imgH;
+    const pixDist = Math.hypot(px2 - px1, py2 - py1);
+    if (pixDist >= 15) {
+      mmPerPixel = Number(cal.realLengthMm) / pixDist;
+    }
+  }
+
+  // 2. 전체 벽/방의 최소 픽셀 좌표를 원점 (0, 0)으로 설정
+  let minPxX = Infinity;
+  let minPxY = Infinity;
+  const collectPt = (pt) => {
+    if (!pt) return;
+    const px = ((Number(pt.nx) || 0) / 1000) * imgW;
+    const py = ((Number(pt.ny) || 0) / 1000) * imgH;
+    if (px < minPxX) minPxX = px;
+    if (py < minPxY) minPxY = py;
+  };
+  for (const w of rawWalls) {
+    collectPt(w?.start);
+    collectPt(w?.end);
+  }
+  for (const r of rawRooms) {
+    if (Array.isArray(r?.polygon)) {
+      for (const p of r.polygon) collectPt(p);
+    }
+  }
+  if (!Number.isFinite(minPxX)) minPxX = 0;
+  if (!Number.isFinite(minPxY)) minPxY = 0;
+
+  const toMm = (pt) => {
+    const px = ((Number(pt?.nx) || 0) / 1000) * imgW;
+    const py = ((Number(pt?.ny) || 0) / 1000) * imgH;
+    return {
+      x: Math.round((px - minPxX) * mmPerPixel),
+      y: Math.round((py - minPxY) * mmPerPixel),
+    };
+  };
+
+  // 3. 벽체 변환
+  const walls = rawWalls
+    .filter((w) => w?.start && w?.end)
+    .map((w, idx) => {
+      const start = toMm(w.start);
+      const end = toMm(w.end);
+      const wallLen = Math.hypot(end.x - start.x, end.y - start.y);
+
+      const openings = Array.isArray(w.openings)
+        ? w.openings
+            .map((op, oIdx) => {
+              const type = ['door', 'window', 'sliding_door'].includes(op?.type)
+                ? op.type
+                : 'door';
+              const ratio =
+                typeof op.offsetRatio === 'number'
+                  ? Math.max(0.08, Math.min(0.92, op.offsetRatio))
+                  : 0.5;
+              const defaultW = type === 'door' ? 900 : type === 'sliding_door' ? 1600 : 1500;
+              const widthMm = Math.max(
+                450,
+                Math.min(wallLen - 120, Math.round(Number(op.widthMm) || defaultW))
+              );
+              const rawOffset =
+                typeof op.offsetRatio === 'number'
+                  ? ratio * wallLen
+                  : Number(op.offsetMm) || wallLen / 2;
+              const offsetMm = Math.max(
+                widthMm / 2 + 60,
+                Math.min(wallLen - widthMm / 2 - 60, Math.round(rawOffset))
+              );
+              const defaultH = type === 'window' ? 1400 : 2100;
+              const defaultSill = type === 'window' ? 800 : 0;
+
+              return {
+                id: String(op.id || `op_${idx}_${oIdx}`),
+                type,
+                offsetMm: Math.round(offsetMm),
+                widthMm: Math.round(widthMm),
+                heightMm: Math.max(600, Math.min(2400, Math.round(Number(op.heightMm) || defaultH))),
+                sillHeightMm: Math.max(
+                  0,
+                  Math.min(1600, Math.round(Number(op.sillHeightMm ?? defaultSill)))
+                ),
+              };
+            })
+            .filter(() => wallLen >= 600)
+        : [];
+
+      return {
+        id: String(w.id || `w_${idx + 1}`),
+        start,
+        end,
+        thicknessMm: Math.max(100, Math.min(300, Math.round(Number(w.thicknessMm) || 150))),
+        materialId: ['warm-white', 'light-gray', 'beige', 'point-sage'].includes(w.materialId)
+          ? w.materialId
+          : 'warm-white',
+        openings,
+      };
+    })
+    .filter((w) => Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) >= 180);
+
+  // 4. 가까운 벽 끝점 자동 클러스터 스냅 (130mm 이내 끝점을 정확히 일치시킴)
+  const SNAP_MM = 130;
+  const anchors = [];
+  const snapPt = (p) => {
+    for (const a of anchors) {
+      if (Math.hypot(p.x - a.x, p.y - a.y) <= SNAP_MM) {
+        return { x: a.x, y: a.y };
+      }
+    }
+    anchors.push({ x: p.x, y: p.y });
+    return p;
+  };
+  for (const w of walls) {
+    w.start = snapPt(w.start);
+    w.end = snapPt(w.end);
+  }
+
+  // 5. 방 다각형 변환
+  const rooms = rawRooms
+    .filter((r) => Array.isArray(r?.polygon) && r.polygon.length >= 3)
+    .map((r, idx) => ({
+      id: String(r.id || `r_${idx + 1}`),
+      name: String(r.name || `방 ${idx + 1}`),
+      polygon: r.polygon.map((p) => snapPt(toMm(p))),
+      floorMaterialId: ['beige-porcelain', 'natural-wood', 'walnut-wood', 'herringbone'].includes(
+        r.floorMaterialId
+      )
+        ? r.floorMaterialId
+        : 'natural-wood',
+    }));
+
+  const pixelsPerMm = 1 / mmPerPixel;
+  const underlayAlignment = {
+    offsetXMm: Math.round(-minPxX * mmPerPixel),
+    offsetYMm: Math.round(-minPxY * mmPerPixel),
+    pixelsPerMm,
+  };
 
   return {
-    version: '1.0',
-    meta: {
-      name: String(rawProject?.meta?.name || 'AI 자동 변환 3D 도면'),
-      unit: 'mm',
-      ceilingHeightMm: Math.max(
-        1800,
-        Math.min(5000, Math.round(Number(rawProject?.meta?.ceilingHeightMm) || fallbackCeiling))
-      ),
-      scalePixelPerMm: null,
-      underlayOpacity: 0.4,
+    underlayAlignment,
+    project: {
+      version: '1.0',
+      meta: {
+        name: 'AI 자동 변환 3D 도면',
+        unit: 'mm',
+        ceilingHeightMm: Math.max(1800, Math.min(5000, Math.round(Number(fallbackCeiling) || 2300))),
+        scalePixelPerMm: Number(pixelsPerMm.toFixed(6)),
+        underlayOpacity: 0.4,
+      },
+      walls,
+      rooms,
+      furniture: [],
     },
-    walls,
-    rooms,
-    furniture: [],
   };
 }
 
@@ -205,8 +292,16 @@ app.post('/api/analyze-floorplan', async (req, res) => {
       });
     }
 
-    const { imageBase64, mimeType, ceilingHeightMm, userNote, answers, previousProject } =
-      req.body || {};
+    const {
+      imageBase64,
+      mimeType,
+      imageWidth,
+      imageHeight,
+      ceilingHeightMm,
+      userNote,
+      answers,
+      previousProject,
+    } = req.body || {};
 
     if (!imageBase64 || !mimeType) {
       return res.status(400).json({
@@ -260,7 +355,7 @@ app.post('/api/analyze-floorplan', async (req, res) => {
             },
           ],
           generationConfig: {
-            temperature: 0.2,
+            temperature: 0.15,
             responseMimeType: 'application/json',
           },
         }),
@@ -302,7 +397,13 @@ app.post('/api/analyze-floorplan', async (req, res) => {
       parsed = JSON.parse(match[0]);
     }
 
-    const project = normalizeProject(parsed.project, ceilingHeightMm || 2300);
+    const { project, underlayAlignment } = convertNormalizedToProject(
+      parsed,
+      imageWidth,
+      imageHeight,
+      ceilingHeightMm || 2300
+    );
+
     if (project.walls.length === 0) {
       return res.status(422).json({
         error: 'NO_WALLS_FOUND',
@@ -320,10 +421,11 @@ app.post('/api/analyze-floorplan', async (req, res) => {
       : [];
 
     return res.json({
+      usedModel,
       summary:
         parsed.summary ||
         `벽 ${project.walls.length}개와 방 ${project.rooms.length}개를 자동으로 3D 변환했어!`,
-      underlayBox: parsed.underlayBox || null,
+      underlayAlignment,
       questions,
       project,
     });
