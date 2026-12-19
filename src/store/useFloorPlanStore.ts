@@ -9,7 +9,11 @@ import type {
   UnderlayState,
   Wall,
 } from '../types/floorplan';
-import { EMPTY_PROJECT, SAMPLE_PROJECT } from '../data/sampleProject';
+import {
+  EMPTY_PROJECT,
+  SAMPLE_PROJECT,
+  SAMPLE_UNDERLAY_CONFIG,
+} from '../data/sampleProject';
 import { createId, resizeWallEnd } from '../utils/geometry';
 
 interface FloorPlanStore {
@@ -68,16 +72,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set) => ({
   orthoSnap: true,
   gridSnapMm: 50,
   selection: null,
-  underlay: {
-    dataUrl: null,
-    naturalWidth: 0,
-    naturalHeight: 0,
-    offsetXMm: 0,
-    offsetYMm: 0,
-    pixelsPerMm: 0.1,
-    opacity: 0.45,
-    visible: true,
-  },
+  underlay: { ...SAMPLE_UNDERLAY_CONFIG },
   history: [],
 
   setActiveTool: (tool) => set({ activeTool: tool }),
@@ -118,6 +113,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set) => ({
     set((s) => ({
       history: [...s.history.slice(-19), cloneProject(s.project)],
       project: cloneProject(SAMPLE_PROJECT),
+      underlay: { ...SAMPLE_UNDERLAY_CONFIG },
       selection: null,
     })),
 

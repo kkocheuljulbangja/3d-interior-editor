@@ -39,7 +39,7 @@ export const Canvas2D: React.FC = () => {
   } = useFloorPlanStore();
 
   // 뷰포트 변환 (화면 픽셀 기준 pan & zoom: pxPerMm)
-  const [scale, setScale] = useState(0.044); // 1000mm = 44px
+  const [scale, setScale] = useState(0.032); // 1000mm = 32px
   const [pan, setPan] = useState({ x: 55, y: 75 });
   const [isPanning, setIsPanning] = useState(false);
   const panOriginRef = useRef({ mx: 0, my: 0, px: 0, py: 0 });
@@ -259,7 +259,7 @@ export const Canvas2D: React.FC = () => {
   };
 
   const resetView = () => {
-    setScale(0.044);
+    setScale(0.032);
     setPan({ x: 55, y: 75 });
   };
 
