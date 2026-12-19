@@ -118,7 +118,10 @@ export type SelectionTarget =
   | { type: 'wall'; id: string }
   | { type: 'room'; id: string }
   | { type: 'opening'; wallId: string; openingId: string }
+  | { type: 'furniture'; id: string }
   | null;
+
+export type LayoutSlotKey = 'A' | 'B' | 'C';
 
 export interface AiDimensionQuestion {
   id: string;

@@ -4,6 +4,9 @@ import type {
   DoorStyle,
   EditorTool,
   FloorPlanProject,
+  FurnitureCategory,
+  FurnitureItem,
+  LayoutSlotKey,
   Opening,
   OpeningStyle,
   OpeningType,
@@ -14,6 +17,7 @@ import type {
   WindowStyle,
 } from '../types/floorplan';
 import { getPresetForOpening } from '../data/openingCatalog';
+import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import type { LightingPreset } from '../data/materialCatalog';
 
 export type CameraMode = 'orbit' | 'eye_level';
@@ -116,6 +120,24 @@ interface FloorPlanStore {
   addRoom: (polygon: Point2D[], name?: string) => string;
   updateRoom: (roomId: string, patch: { name?: string; floorMaterialId?: string }) => void;
   deleteRoom: (roomId: string) => void;
+
+  // 3단계: 가구 CRUD & 안 A/B/C 비교 슬롯
+  layoutSlots: Record<LayoutSlotKey, FurnitureItem[] | null>;
+  activeSlot: LayoutSlotKey | null;
+  addFurniture: (category: FurnitureCategory, position?: Point2D) => string;
+  updateFurniture: (
+    id: string,
+    patch: Partial<Omit<FurnitureItem, 'id' | 'category'>>
+  ) => void;
+  updateFurnitureLive: (
+    id: string,
+    patch: Partial<Omit<FurnitureItem, 'id' | 'category'>>
+  ) => void;
+  rotateFurniture: (id: string, deltaDeg: number) => void;
+  duplicateFurniture: (id: string) => string | null;
+  deleteFurniture: (id: string) => void;
+  saveLayoutSlot: (slot: LayoutSlotKey) => void;
+  loadLayoutSlot: (slot: LayoutSlotKey) => void;
 }
 
 const cloneProject = (p: FloorPlanProject): FloorPlanProject =>
@@ -137,6 +159,8 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   cameraMode: 'orbit',
   activeRoomCameraId: null,
   cameraRequest: null,
+  layoutSlots: { A: null, B: null, C: null },
+  activeSlot: null,
   ai: {
     isAnalyzing: false,
     summary: null,
@@ -413,7 +437,9 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     const state = get();
     const sel = state.selection;
     if (!sel) return;
-    if (sel.type === 'opening') {
+    if (sel.type === 'furniture') {
+      state.deleteFurniture(sel.id);
+    } else if (sel.type === 'opening') {
       state.deleteOpening(sel.wallId, sel.openingId);
     } else if (sel.type === 'wall') {
       state.deleteWall(sel.id);
@@ -741,4 +767,145 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
           ? null
           : s.selection,
     })),
+
+  addFurniture: (category, position) => {
+    const preset = FURNITURE_CATALOG.find((c) => c.category === category) ?? FURNITURE_CATALOG[0];
+    const state = get();
+    // 기본 생성 위치: 전달받은 위치 -> 현재 선택/활성 방 중심 -> 거실 중심 -> (7500, 8800)
+    let targetPos: Point2D = position ?? { x: 7500, y: 8800 };
+    if (!position) {
+      const selRoomId = state.selection?.type === 'room' ? state.selection.id : null;
+      const targetRoom =
+        (selRoomId && state.project.rooms.find((r) => r.id === selRoomId)) ||
+        (state.activeRoomCameraId &&
+          state.project.rooms.find((r) => r.id === state.activeRoomCameraId)) ||
+        state.project.rooms.find((r) => r.name.includes('거실')) ||
+        state.project.rooms[0];
+      if (targetRoom && targetRoom.polygon.length > 0) {
+        const sum = targetRoom.polygon.reduce(
+          (acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }),
+          { x: 0, y: 0 }
+        );
+        // 같은 자리에 겹치지 않도록 가구 개수에 따라 살짝 오프셋
+        const jitter = (state.project.furniture.length % 5) * 140 - 280;
+        targetPos = {
+          x: Math.round(sum.x / targetRoom.polygon.length + jitter),
+          y: Math.round(sum.y / targetRoom.polygon.length + jitter),
+        };
+      }
+    }
+
+    const id = createId('f');
+    const newItem: FurnitureItem = {
+      id,
+      category: preset.category,
+      name: preset.name,
+      position: { x: targetPos.x, y: targetPos.y, z: 0 },
+      rotationDeg: 0,
+      dimensionsMm: { ...preset.dimensionsMm },
+      color: preset.color,
+      material: preset.material,
+    };
+
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      activeTool: 'select',
+      project: {
+        ...s.project,
+        furniture: [...s.project.furniture, newItem],
+      },
+      selection: { type: 'furniture', id },
+    }));
+    return id;
+  },
+
+  updateFurniture: (id, patch) =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        furniture: s.project.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+      },
+    })),
+
+  updateFurnitureLive: (id, patch) =>
+    set((s) => ({
+      project: {
+        ...s.project,
+        furniture: s.project.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+      },
+    })),
+
+  rotateFurniture: (id, deltaDeg) =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        furniture: s.project.furniture.map((f) =>
+          f.id === id
+            ? { ...f, rotationDeg: ((f.rotationDeg + deltaDeg) % 360 + 360) % 360 }
+            : f
+        ),
+      },
+    })),
+
+  duplicateFurniture: (id) => {
+    const state = get();
+    const orig = state.project.furniture.find((f) => f.id === id);
+    if (!orig) return null;
+    const newId = createId('f');
+    const copy: FurnitureItem = {
+      ...JSON.parse(JSON.stringify(orig)),
+      id: newId,
+      position: {
+        x: orig.position.x + 250,
+        y: orig.position.y + 250,
+        z: orig.position.z,
+      },
+    };
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        furniture: [...s.project.furniture, copy],
+      },
+      selection: { type: 'furniture', id: newId },
+    }));
+    return newId;
+  },
+
+  deleteFurniture: (id) =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        furniture: s.project.furniture.filter((f) => f.id !== id),
+      },
+      selection:
+        s.selection?.type === 'furniture' && s.selection.id === id ? null : s.selection,
+    })),
+
+  saveLayoutSlot: (slot) =>
+    set((s) => ({
+      layoutSlots: {
+        ...s.layoutSlots,
+        [slot]: JSON.parse(JSON.stringify(s.project.furniture)),
+      },
+      activeSlot: slot,
+    })),
+
+  loadLayoutSlot: (slot) =>
+    set((s) => {
+      const saved = s.layoutSlots[slot];
+      if (!saved) return s;
+      return {
+        history: [...s.history.slice(-19), cloneProject(s.project)],
+        project: {
+          ...s.project,
+          furniture: JSON.parse(JSON.stringify(saved)),
+        },
+        activeSlot: slot,
+        selection: null,
+      };
+    }),
 }));

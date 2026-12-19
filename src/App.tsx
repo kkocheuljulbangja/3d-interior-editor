@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Wand2, Loader2 } from 'lucide-react';
 import { TopToolbar } from './components/TopToolbar';
+import { FurnitureSidebar } from './components/FurnitureSidebar';
 import { Canvas2D } from './components/Canvas2D';
 import { Viewport3D } from './components/Viewport3D';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -59,6 +60,9 @@ export const App: React.FC = () => {
     >
       <TopToolbar />
       <main className="flex-1 flex min-h-0">
+        {/* 최좌측: 3단계 가구 15종 라이브러리 & 안 A/B/C 비교 */}
+        <FurnitureSidebar />
+
         {/* 좌측: 2D 도면 편집기 */}
         <section className="flex-1 min-w-0 border-r border-slate-800">
           <Canvas2D />

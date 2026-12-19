@@ -10,6 +10,9 @@ import {
   HelpCircle,
   Sun,
   Palette,
+  RotateCw,
+  Copy,
+  AlertTriangle,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { polygonAreaSqm, wallAngleDeg, wallLengthMm } from '../utils/geometry';
@@ -19,7 +22,9 @@ import {
   LIGHTING_PRESETS,
   WALL_MATERIALS,
 } from '../data/materialCatalog';
-import type { OpeningStyle } from '../types/floorplan';
+import { FURNITURE_COLORS, FURNITURE_MATERIALS } from '../data/furnitureCatalog';
+import { evaluateFurnitureClearance } from '../utils/clearance';
+import type { FurnitureItem, OpeningStyle } from '../types/floorplan';
 
 export const InspectorPanel: React.FC = () => {
   const {
@@ -48,6 +53,10 @@ export const InspectorPanel: React.FC = () => {
     setLightingIntensity,
     applyWallMaterialToAll,
     applyFloorMaterialToAll,
+    updateFurniture,
+    rotateFurniture,
+    duplicateFurniture,
+    deleteFurniture,
   } = useFloorPlanStore();
 
   const [applyScope, setApplyScope] = useState<'all' | 'selected'>('all');
@@ -69,12 +78,21 @@ export const InspectorPanel: React.FC = () => {
       ? project.rooms.find((r) => r.id === selection.id)
       : null;
 
+  const selectedFurniture =
+    selection?.type === 'furniture'
+      ? project.furniture.find((f) => f.id === selection.id)
+      : null;
+
+  const furnitureCheck = selectedFurniture
+    ? evaluateFurnitureClearance(selectedFurniture, project.walls, project.furniture)
+    : null;
+
   return (
     <aside className="w-72 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 overflow-y-auto">
       <div className="p-3 border-b border-slate-800">
         <h2 className="text-xs font-bold text-slate-200 tracking-wide">속성 및 치수 입력</h2>
         <p className="text-[11px] text-slate-400 mt-0.5">
-          벽 {project.walls.length}개 · 방 {project.rooms.length}개
+          벽 {project.walls.length}개 · 방 {project.rooms.length}개 · 가구 {project.furniture.length}개
         </p>
       </div>
 
@@ -376,6 +394,209 @@ export const InspectorPanel: React.FC = () => {
           </section>
         )}
 
+        {/* 선택된 가구 편집 */}
+        {selectedFurniture && (
+          <section className="bg-slate-950/80 border border-sky-500/50 rounded-lg p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-sky-300">선택된 가구</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => duplicateFurniture(selectedFurniture.id)}
+                  className="flex items-center gap-0.5 text-[11px] text-violet-300 hover:text-white"
+                  title="같은 가구 복제"
+                >
+                  <Copy className="w-3 h-3" /> 복제
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteFurniture(selectedFurniture.id)}
+                  className="flex items-center gap-0.5 text-[11px] text-rose-400 hover:text-rose-200"
+                >
+                  <Trash2 className="w-3 h-3" /> 삭제
+                </button>
+              </div>
+            </div>
+
+            {/* 방문 간섭 경고 및 동선 남은 거리 */}
+            {furnitureCheck && (
+              <div className="space-y-1.5">
+                {furnitureCheck.doorConflict && (
+                  <div className="flex items-start gap-1.5 bg-rose-950/70 border border-rose-500/60 rounded p-2 text-[11px] text-rose-200">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <div>
+                      <b>방문 열림 간섭 경고!</b>
+                      <div className="text-[10px] text-rose-300">
+                        {furnitureCheck.conflictDoorLabels.join(', ')} 열림 반경과 겹쳐 있어.
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                  <div className="bg-slate-900 border border-slate-800 rounded p-1.5">
+                    <div className="text-slate-400">가장 가까운 벽</div>
+                    <div className="font-mono font-bold text-sky-300">
+                      {furnitureCheck.nearestWallGuide
+                        ? `${furnitureCheck.nearestWallGuide.distanceMm}mm`
+                        : '-'}
+                    </div>
+                  </div>
+                  <div className="bg-slate-900 border border-slate-800 rounded p-1.5">
+                    <div className="text-slate-400">인접 가구 통로</div>
+                    <div
+                      className={`font-mono font-bold ${
+                        furnitureCheck.nearestFurnitureGuide &&
+                        furnitureCheck.nearestFurnitureGuide.distanceMm < 600
+                          ? 'text-amber-400'
+                          : 'text-emerald-300'
+                      }`}
+                    >
+                      {furnitureCheck.nearestFurnitureGuide
+                        ? `${furnitureCheck.nearestFurnitureGuide.distanceMm}mm`
+                        : '-'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <label className="space-y-1 block">
+              <span className="text-[11px] text-slate-400 block">가구 이름</span>
+              <input
+                type="text"
+                value={selectedFurniture.name}
+                onChange={(e) => updateFurniture(selectedFurniture.id, { name: e.target.value })}
+                className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white focus:border-sky-400 focus:outline-none"
+              />
+            </label>
+
+            {/* 가로/세로/높이 mm */}
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">가로(mm)</span>
+                <input
+                  type="number"
+                  step={50}
+                  min={100}
+                  value={selectedFurniture.dimensionsMm.width}
+                  onChange={(e) =>
+                    updateFurniture(selectedFurniture.id, {
+                      dimensionsMm: {
+                        ...selectedFurniture.dimensionsMm,
+                        width: Math.max(100, Number(e.target.value) || 500),
+                      },
+                    })
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">세로(mm)</span>
+                <input
+                  type="number"
+                  step={50}
+                  min={100}
+                  value={selectedFurniture.dimensionsMm.depth}
+                  onChange={(e) =>
+                    updateFurniture(selectedFurniture.id, {
+                      dimensionsMm: {
+                        ...selectedFurniture.dimensionsMm,
+                        depth: Math.max(100, Number(e.target.value) || 500),
+                      },
+                    })
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">높이(mm)</span>
+                <input
+                  type="number"
+                  step={50}
+                  min={100}
+                  value={selectedFurniture.dimensionsMm.height}
+                  onChange={(e) =>
+                    updateFurniture(selectedFurniture.id, {
+                      dimensionsMm: {
+                        ...selectedFurniture.dimensionsMm,
+                        height: Math.max(100, Number(e.target.value) || 500),
+                      },
+                    })
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                />
+              </label>
+            </div>
+
+            {/* 회전 (15도 / 90도 단위) */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <span className="flex items-center gap-1">
+                  <RotateCw className="w-3 h-3" /> 회전 각도
+                </span>
+                <span className="font-mono text-white">{selectedFurniture.rotationDeg}°</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {[-90, -15, 15, 90].map((deg) => (
+                  <button
+                    key={deg}
+                    type="button"
+                    onClick={() => rotateFurniture(selectedFurniture.id, deg)}
+                    className="py-1 rounded bg-slate-900 hover:bg-violet-600/40 border border-slate-700 text-[11px] font-mono text-slate-200"
+                  >
+                    {deg > 0 ? `+${deg}°` : `${deg}°`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 색상 & 재질 */}
+            <div className="space-y-1.5">
+              <span className="text-[10px] text-slate-400 block">색상</span>
+              <div className="flex flex-wrap gap-1.5">
+                {FURNITURE_COLORS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    title={c.label}
+                    onClick={() => updateFurniture(selectedFurniture.id, { color: c.hex })}
+                    className={`w-5 h-5 rounded-full border-2 transition ${
+                      selectedFurniture.color === c.hex
+                        ? 'border-sky-400 scale-110'
+                        : 'border-slate-600'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[10px] text-slate-400 block">재질</span>
+              <div className="grid grid-cols-5 gap-1">
+                {FURNITURE_MATERIALS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() =>
+                      updateFurniture(selectedFurniture.id, {
+                        material: m.id as FurnitureItem['material'],
+                      })
+                    }
+                    className={`py-1 rounded text-[10px] border ${
+                      selectedFurniture.material === m.id
+                        ? 'bg-sky-600/30 border-sky-400 text-white font-bold'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* 선택된 벽 편집 */}
         {selectedWall && (
           <section className="bg-slate-950/70 border border-violet-500/40 rounded-lg p-3 space-y-3">
@@ -609,7 +830,7 @@ export const InspectorPanel: React.FC = () => {
         )}
 
         {/* 아무것도 선택되지 않았을 때 안내 */}
-        {!selectedWall && !selectedRoom && (
+        {!selectedWall && !selectedRoom && !selectedFurniture && (
           <div className="bg-slate-950/60 border border-slate-800 rounded-lg p-3 text-xs text-slate-400 space-y-2 leading-relaxed">
             <div className="font-semibold text-slate-200">1단계 빠른 사용법</div>
             <ul className="list-disc pl-4 space-y-1 text-[11px]">

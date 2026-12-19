@@ -12,6 +12,8 @@ import {
   getWallMaterial,
 } from '../data/materialCatalog';
 import { getFloorTexture } from '../utils/textures';
+import { getConflictingFurnitureIds } from '../utils/clearance';
+import { FurnitureMesh3D } from './FurnitureMesh3D';
 import type { Opening, Room, Wall } from '../types/floorplan';
 
 const MM_TO_M = 0.001;
@@ -526,6 +528,7 @@ export const Viewport3D: React.FC = () => {
     deleteWall,
     deleteOpening,
     deleteRoom,
+    deleteFurniture,
     toggleShowCeiling,
     focusOverviewCamera,
     focusRoomCamera,
@@ -533,6 +536,10 @@ export const Viewport3D: React.FC = () => {
   } = useFloorPlanStore();
 
   const lightCfg = getLightingPreset(lightingPreset);
+  const conflictingFurnitureIds = useMemo(
+    () => getConflictingFurnitureIds(project.furniture, project.walls),
+    [project.furniture, project.walls]
+  );
 
   const center = useMemo(() => {
     if (project.walls.length === 0) return [8, 0, 6] as [number, number, number];
@@ -701,6 +708,19 @@ export const Viewport3D: React.FC = () => {
             onSelectOpening={(openingId) => {
               if (activeTool === 'eraser') deleteOpening(wall.id, openingId);
               else setSelection({ type: 'opening', wallId: wall.id, openingId });
+            }}
+          />
+        ))}
+
+        {project.furniture.map((item) => (
+          <FurnitureMesh3D
+            key={item.id}
+            item={item}
+            selected={selection?.type === 'furniture' && selection.id === item.id}
+            hasConflict={conflictingFurnitureIds.has(item.id)}
+            onSelect={() => {
+              if (activeTool === 'eraser') deleteFurniture(item.id);
+              else setSelection({ type: 'furniture', id: item.id });
             }}
           />
         ))}

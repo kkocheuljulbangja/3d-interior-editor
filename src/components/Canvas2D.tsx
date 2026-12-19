@@ -18,7 +18,12 @@ import {
   wallAngleDeg,
   wallLengthMm,
 } from '../utils/geometry';
-import { Check, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  evaluateFurnitureClearance,
+  getConflictingFurnitureIds,
+  isPointInFurniture,
+} from '../utils/clearance';
+import { Check, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 const FLOOR_FILL_MAP: Record<string, string> = {
   'beige-porcelain': 'rgba(226, 214, 196, 0.25)',
@@ -43,6 +48,12 @@ interface OpeningEditDragState {
   originalWidthMm: number;
 }
 
+interface FurnitureDragState {
+  id: string;
+  offsetXMm: number;
+  offsetYMm: number;
+}
+
 export const Canvas2D: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -62,10 +73,13 @@ export const Canvas2D: React.FC = () => {
     deleteWall,
     deleteOpening,
     deleteRoom,
+    deleteFurniture,
     addWall,
     addOpening,
     pushHistorySnapshot,
     updateOpeningLive,
+    updateFurnitureLive,
+    rotateFurniture,
     addRoom,
     applyCalibration,
   } = useFloorPlanStore();
@@ -85,6 +99,7 @@ export const Canvas2D: React.FC = () => {
   const [shiftPressed, setShiftPressed] = useState(false);
   const [openingDrag, setOpeningDrag] = useState<OpeningDragState | null>(null);
   const [openingEditDrag, setOpeningEditDrag] = useState<OpeningEditDragState | null>(null);
+  const [furnitureDrag, setFurnitureDrag] = useState<FurnitureDragState | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -98,6 +113,7 @@ export const Canvas2D: React.FC = () => {
         setCalibPoints([]);
         setOpeningDrag(null);
         setOpeningEditDrag(null);
+        setFurnitureDrag(null);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingInput) {
         e.preventDefault();
@@ -236,9 +252,17 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
-    // 지우개 도구: 클릭 한 번으로 문/창문 -> 벽 -> 방 순서로 즉시 삭제!
+    // 지우개 도구: 클릭 한 번으로 가구 -> 문/창문 -> 벽 -> 방 순서로 즉시 삭제!
     if (activeTool === 'eraser') {
       const hitRadius = Math.max(240, 14 / scale);
+
+      // 0) 가구 먼저 체크
+      for (let i = project.furniture.length - 1; i >= 0; i--) {
+        if (isPointInFurniture(raw, project.furniture[i])) {
+          deleteFurniture(project.furniture[i].id);
+          return;
+        }
+      }
 
       // 1) 문/창문 먼저 체크
       for (const wall of project.walls) {
@@ -278,9 +302,24 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
-    // 선택 도구: 1순위 문/창문, 2순위 벽, 3순위 방, 4순위 배경 팬
+    // 선택 도구: 0순위 가구(드래그 이동), 1순위 문/창문, 2순위 벽, 3순위 방, 4순위 배경 팬
     if (activeTool === 'select') {
       const hitRadius = Math.max(240, 14 / scale);
+
+      // 0) 가구 클릭 & 드래그 시작
+      for (let i = project.furniture.length - 1; i >= 0; i--) {
+        const f = project.furniture[i];
+        if (isPointInFurniture(raw, f)) {
+          setSelection({ type: 'furniture', id: f.id });
+          pushHistorySnapshot();
+          setFurnitureDrag({
+            id: f.id,
+            offsetXMm: raw.x - f.position.x,
+            offsetYMm: raw.y - f.position.y,
+          });
+          return;
+        }
+      }
 
       // 1) 문/창문 클릭 먼저 판정
       for (const wall of project.walls) {
@@ -333,6 +372,19 @@ export const Canvas2D: React.FC = () => {
     }
 
     const raw = screenToMm(e.clientX, e.clientY);
+
+    // 가구 바닥 드래그 이동 중 (25mm 스냅)
+    if (furnitureDrag) {
+      const target = project.furniture.find((f) => f.id === furnitureDrag.id);
+      if (target) {
+        const nextX = Math.round((raw.x - furnitureDrag.offsetXMm) / 25) * 25;
+        const nextY = Math.round((raw.y - furnitureDrag.offsetYMm) / 25) * 25;
+        updateFurnitureLive(furnitureDrag.id, {
+          position: { x: nextX, y: nextY, z: target.position.z },
+        });
+      }
+      return;
+    }
 
     // 문/창문 핸들 드래그 편집 중 (양끝 크기 조절 / 가운데 위치 이동)
     if (openingEditDrag) {
@@ -407,6 +459,10 @@ export const Canvas2D: React.FC = () => {
 
   const handleMouseUp = () => {
     setIsPanning(false);
+    if (furnitureDrag) {
+      setFurnitureDrag(null);
+      return;
+    }
     if (openingEditDrag) {
       setOpeningEditDrag(null);
       return;
@@ -511,13 +567,24 @@ export const Canvas2D: React.FC = () => {
   })();
 
   const selectionLabel =
-    selection?.type === 'opening'
-      ? '문/창문'
-      : selection?.type === 'wall'
-        ? '벽'
-        : selection?.type === 'room'
-          ? '방'
-          : null;
+    selection?.type === 'furniture'
+      ? '가구'
+      : selection?.type === 'opening'
+        ? '문/창문'
+        : selection?.type === 'wall'
+          ? '벽'
+          : selection?.type === 'room'
+            ? '방'
+            : null;
+
+  const conflictingFurnitureIds = getConflictingFurnitureIds(project.furniture, project.walls);
+  const selectedFurnitureItem =
+    selection?.type === 'furniture'
+      ? project.furniture.find((f) => f.id === selection.id) ?? null
+      : null;
+  const selectedFurnitureClearance = selectedFurnitureItem
+    ? evaluateFurnitureClearance(selectedFurnitureItem, project.walls, project.furniture)
+    : null;
 
   return (
     <div className="relative w-full h-full bg-slate-950 overflow-hidden select-none">
@@ -570,16 +637,27 @@ export const Canvas2D: React.FC = () => {
           )}
         </div>
 
-        {/* 선택된 벽/문/창문/방 빠른 삭제 버튼 */}
+        {/* 선택된 가구 90도 회전 + 삭제 빠른 버튼 */}
         {selectionLabel && (
-          <button
-            type="button"
-            onClick={deleteSelected}
-            className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            선택된 {selectionLabel} 삭제 (Del)
-          </button>
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {selectedFurnitureItem && (
+              <button
+                type="button"
+                onClick={() => rotateFurniture(selectedFurnitureItem.id, 90)}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-lg"
+              >
+                <RotateCw className="w-3.5 h-3.5" /> 90° 회전
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={deleteSelected}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              선택된 {selectionLabel} 삭제 (Del)
+            </button>
+          </div>
         )}
       </div>
 
@@ -1086,6 +1164,125 @@ export const Canvas2D: React.FC = () => {
               </g>
             );
           })}
+
+          {/* ★ 3단계: 가구 2D 배치 및 방문 간섭 경고 */}
+          {project.furniture.map((item) => {
+            const isSel = selection?.type === 'furniture' && selection.id === item.id;
+            const hasConflict = conflictingFurnitureIds.has(item.id);
+            const w = item.dimensionsMm.width;
+            const d = item.dimensionsMm.depth;
+
+            return (
+              <g
+                key={item.id}
+                transform={`translate(${item.position.x}, ${item.position.y}) rotate(${item.rotationDeg})`}
+                className={activeTool === 'select' ? 'cursor-move' : 'cursor-pointer'}
+              >
+                <rect
+                  x={-w / 2}
+                  y={-d / 2}
+                  width={w}
+                  height={d}
+                  rx={40}
+                  fill={hasConflict ? 'rgba(239, 68, 68, 0.32)' : item.color}
+                  fillOpacity={hasConflict ? 1 : 0.72}
+                  stroke={hasConflict ? '#ef4444' : isSel ? '#38bdf8' : '#1e293b'}
+                  strokeWidth={(hasConflict || isSel ? 3.5 : 2) / scale}
+                />
+                {/* 가구 정면 방향 표시선 */}
+                <line
+                  x1={-w * 0.28}
+                  y1={d / 2 - 45}
+                  x2={w * 0.28}
+                  y2={d / 2 - 45}
+                  stroke={hasConflict ? '#fecaca' : '#0f172a'}
+                  strokeWidth={3 / scale}
+                  style={{ pointerEvents: 'none' }}
+                />
+                <text
+                  x={0}
+                  y={-4 / scale}
+                  textAnchor="middle"
+                  fill={hasConflict ? '#fef2f2' : '#0f172a'}
+                  fontSize={10.5 / scale}
+                  fontWeight="800"
+                  style={{ pointerEvents: 'none' }}
+                >
+                  {item.name}
+                </text>
+                <text
+                  x={0}
+                  y={10 / scale}
+                  textAnchor="middle"
+                  fill={hasConflict ? '#fecaca' : '#1e293b'}
+                  fontSize={9 / scale}
+                  fontFamily="monospace"
+                  fontWeight="600"
+                  style={{ pointerEvents: 'none' }}
+                >
+                  {hasConflict ? '⚠ 방문 간섭!' : `${w}×${d}`}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* ★ 선택된 가구의 벽·인접 가구 남은 거리(mm) 동선 치수선 */}
+          {selectedFurnitureClearance && (
+            <g style={{ pointerEvents: 'none' }}>
+              {[
+                selectedFurnitureClearance.nearestWallGuide,
+                selectedFurnitureClearance.nearestFurnitureGuide,
+              ]
+                .filter((g): g is NonNullable<typeof g> => Boolean(g))
+                .map((guide, idx) => {
+                  const mx = (guide.from.x + guide.to.x) / 2;
+                  const my = (guide.from.y + guide.to.y) / 2;
+                  const isTight = guide.distanceMm < 600;
+                  const strokeColor =
+                    guide.kind === 'wall'
+                      ? '#38bdf8'
+                      : isTight
+                        ? '#f59e0b'
+                        : '#34d399';
+                  return (
+                    <g key={idx}>
+                      <line
+                        x1={guide.from.x}
+                        y1={guide.from.y}
+                        x2={guide.to.x}
+                        y2={guide.to.y}
+                        stroke={strokeColor}
+                        strokeWidth={2 / scale}
+                        strokeDasharray={`${6 / scale} ${4 / scale}`}
+                      />
+                      <circle cx={guide.from.x} cy={guide.from.y} r={3.5 / scale} fill={strokeColor} />
+                      <circle cx={guide.to.x} cy={guide.to.y} r={3.5 / scale} fill={strokeColor} />
+                      <rect
+                        x={mx - 34 / scale}
+                        y={my - 9 / scale}
+                        width={68 / scale}
+                        height={18 / scale}
+                        rx={5 / scale}
+                        fill="rgba(15, 23, 42, 0.92)"
+                        stroke={strokeColor}
+                        strokeWidth={1.2 / scale}
+                      />
+                      <text
+                        x={mx}
+                        y={my + 3.5 / scale}
+                        textAnchor="middle"
+                        fill={strokeColor}
+                        fontSize={10.5 / scale}
+                        fontFamily="monospace"
+                        fontWeight="700"
+                      >
+                        {guide.distanceMm}mm
+                      </text>
+                    </g>
+                  );
+                })}
+            </g>
+          )}
 
           {/* ★ 문/창문 드래그 배치 실시간 미리보기 */}
           {dragPreview && (
