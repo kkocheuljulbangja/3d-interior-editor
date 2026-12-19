@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Wand2, Loader2 } from 'lucide-react';
 import { TopToolbar } from './components/TopToolbar';
 import { FurnitureSidebar } from './components/FurnitureSidebar';
@@ -12,9 +12,38 @@ export const App: React.FC = () => {
   const { ai, checkAiServerHealth, analyzeFloorPlanImage } = useFloorPlanStore();
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
+  // 2D / 3D 화면 분할 비율 (기본 50%, 15% ~ 85% 조절 가능)
+  const [splitPercent, setSplitPercent] = useState(50);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     void checkAiServerHealth();
   }, [checkAiServerHealth]);
+
+  useEffect(() => {
+    if (!isResizingSplit) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const container = splitContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      setSplitPercent(Math.max(15, Math.min(85, pct)));
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingSplit(false);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizingSplit]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -54,27 +83,54 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className="relative w-screen h-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden"
+      className={`relative w-screen h-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden ${
+        isResizingSplit ? 'select-none cursor-col-resize' : ''
+      }`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       <TopToolbar />
       <main className="flex-1 flex min-h-0">
-        {/* 최좌측: 3단계 가구 15종 라이브러리 & 안 A/B/C 비교 */}
+        {/* 최좌측: 3단계 가구·욕실 라이브러리 & 안 A/B/C 비교 */}
         <FurnitureSidebar />
 
-        {/* 좌측: 2D 도면 편집기 */}
-        <section className="flex-1 min-w-0 border-r border-slate-800">
-          <Canvas2D />
-        </section>
+        {/* 중앙: 2D 평면도 <-> 3D 모델하우스 가변 분할 영역 */}
+        <div ref={splitContainerRef} className="flex-1 flex min-w-0 min-h-0">
+          {/* 좌측: 2D 도면 편집기 */}
+          <section
+            style={{ width: `${splitPercent}%` }}
+            className="h-full min-w-0 shrink-0"
+          >
+            <Canvas2D />
+          </section>
 
-        {/* 우측: 실시간 3D 미리보기 */}
-        <section className="flex-1 min-w-0">
-          <Viewport3D />
-        </section>
+          {/* 드래그 가능한 경계선(스플릿 핸들) */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            title="좌우로 드래그해 2D/3D 화면 크기 조절 (더블클릭 시 50:50 초기화)"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setIsResizingSplit(true);
+            }}
+            onDoubleClick={() => setSplitPercent(50)}
+            className={`w-2 shrink-0 cursor-col-resize flex items-center justify-center transition-colors z-20 ${
+              isResizingSplit
+                ? 'bg-violet-500'
+                : 'bg-slate-800 hover:bg-violet-500/80'
+            }`}
+          >
+            <div className="w-0.5 h-10 rounded-full bg-slate-400/80 pointer-events-none" />
+          </div>
 
-        {/* 최우측: AI 자동 변환 질문 + 치수·속성 편집 패널 */}
+          {/* 우측: 실시간 3D 모델하우스 */}
+          <section className="flex-1 h-full min-w-0">
+            <Viewport3D />
+          </section>
+        </div>
+
+        {/* 최우측: AI 자동 변환 질문 + 마감재·치수 편집 패널 */}
         <InspectorPanel />
       </main>
 
@@ -110,6 +166,7 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
       {/* 4단계: AI 사진급 실사 렌더링 & 전후 비교 스튜디오 모달 */}
       <RenderStudioModal />
     </div>
