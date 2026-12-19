@@ -338,15 +338,10 @@ const WallMesh3D: React.FC<{
   const frontMat = getWallMaterial(wall.materialIdFront ?? wall.materialId);
   const backMat = getWallMaterial(wall.materialIdBack ?? wall.materialId);
 
-  const frontColor =
-    selectedWall && (selectedWallSide === 'front' || selectedWallSide === 'both' || !selectedWallSide)
-      ? '#c4b5fd'
-      : frontMat.color;
-  const backColor =
-    selectedWall && (selectedWallSide === 'back' || selectedWallSide === 'both' || !selectedWallSide)
-      ? '#c4b5fd'
-      : backMat.color;
-  const edgeColor = selectedWall ? '#ddd6fe' : baseMat.color;
+  // 선택 시에도 실제 벽지 색상을 보라색으로 가리지 않고 그대로 보여주어 실시간 비교 가능!
+  const frontColor = frontMat.color;
+  const backColor = backMat.color;
+  const edgeColor = baseMat.color;
 
   return (
     <group position={[midX, 0, midZ]} rotation={[0, angleY, 0]}>
@@ -393,11 +388,26 @@ const WallMesh3D: React.FC<{
         );
       })}
 
+      {/* 선택된 벽면(앞면/뒷면/양면)을 가리지 않고 상단/하단 얇은 네온 테두리로만 표시 */}
       {selectedWall && (
-        <mesh position={[0, heightM + 0.02, 0]}>
-          <boxGeometry args={[lengthM, 0.03, thicknessM + 0.02]} />
-          <meshBasicMaterial color="#a78bfa" />
-        </mesh>
+        <group>
+          <mesh position={[0, heightM + 0.025, 0]}>
+            <boxGeometry args={[lengthM + 0.02, 0.04, thicknessM + 0.03]} />
+            <meshBasicMaterial color="#a78bfa" />
+          </mesh>
+          {(selectedWallSide === 'front' || selectedWallSide === 'both' || !selectedWallSide) && (
+            <mesh position={[0, 0.03, thicknessM / 2 + 0.015]}>
+              <boxGeometry args={[lengthM, 0.04, 0.015]} />
+              <meshBasicMaterial color="#c084fc" />
+            </mesh>
+          )}
+          {(selectedWallSide === 'back' || selectedWallSide === 'both' || !selectedWallSide) && (
+            <mesh position={[0, 0.03, -thicknessM / 2 - 0.015]}>
+              <boxGeometry args={[lengthM, 0.04, 0.015]} />
+              <meshBasicMaterial color="#c084fc" />
+            </mesh>
+          )}
+        </group>
       )}
     </group>
   );
@@ -411,9 +421,16 @@ const RoomFloorAndCeiling3D: React.FC<{
   selected: boolean;
   onSelect: () => void;
 }> = ({ room, ceilingHeightMm, showCeiling, lightColor, selected, onSelect }) => {
-  const { geometry, centerM } = useMemo(() => {
-    if (room.polygon.length < 3) return { geometry: null, centerM: [0, 0] as [number, number] };
+  const { geometry, outlineGeometry, centerM } = useMemo(() => {
+    if (room.polygon.length < 3) {
+      return {
+        geometry: null,
+        outlineGeometry: null,
+        centerM: [0, 0] as [number, number],
+      };
+    }
     const shape = new THREE.Shape();
+    const borderPts: THREE.Vector3[] = [];
     let sx = 0;
     let sy = 0;
     room.polygon.forEach((pt, idx) => {
@@ -421,12 +438,15 @@ const RoomFloorAndCeiling3D: React.FC<{
       const y = -pt.y * MM_TO_M;
       sx += pt.x * MM_TO_M;
       sy += pt.y * MM_TO_M;
+      borderPts.push(new THREE.Vector3(pt.x * MM_TO_M, 0.02, pt.y * MM_TO_M));
       if (idx === 0) shape.moveTo(x, y);
       else shape.lineTo(x, y);
     });
     shape.closePath();
+    const outlineGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
     return {
       geometry: new THREE.ShapeGeometry(shape),
+      outlineGeometry: outlineGeo,
       centerM: [sx / room.polygon.length, sy / room.polygon.length] as [number, number],
     };
   }, [room.polygon]);
@@ -440,7 +460,7 @@ const RoomFloorAndCeiling3D: React.FC<{
 
   return (
     <group>
-      {/* 바닥 텍스처 메쉬 */}
+      {/* 바닥 텍스처 메쉬: 선택 시에도 보라색으로 가리지 않고 실제 바닥재 텍스처를 그대로 표시! */}
       <mesh
         geometry={geometry}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -451,12 +471,19 @@ const RoomFloorAndCeiling3D: React.FC<{
         }}
       >
         <meshStandardMaterial
-          map={selected ? null : texture}
-          color={selected ? '#a78bfa' : '#ffffff'}
+          map={texture}
+          color="#ffffff"
           side={THREE.DoubleSide}
           roughness={floorMat.roughness}
         />
       </mesh>
+
+      {/* 선택된 방 바닥은 외곽 테두리 선으로만 표시 */}
+      {selected && outlineGeometry && (
+        <lineLoop geometry={outlineGeometry}>
+          <lineBasicMaterial color="#34d399" />
+        </lineLoop>
+      )}
 
       {/* 천장 및 중앙 LED 다운라이트 (천장 켜기 모드 시) */}
       {showCeiling && (
