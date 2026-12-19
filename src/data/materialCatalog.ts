@@ -9,7 +9,15 @@ export interface FloorMaterialOption {
   id: string;
   label: string;
   baseColor: string;
-  pattern: 'tile' | 'plank' | 'herringbone' | 'marble' | 'small_tile';
+  pattern:
+    | 'tile'
+    | 'plank'
+    | 'herringbone'
+    | 'marble'
+    | 'small_tile'
+    | 'terrazzo'
+    | 'wood_tile'
+    | 'hexagon';
   accentColor: string;
   roughness: number;
   repeatScale: number; // 1m당 반복 비율
@@ -89,6 +97,42 @@ export const FLOOR_MATERIALS: FloorMaterialOption[] = [
     pattern: 'small_tile',
     roughness: 0.55,
     repeatScale: 2.4,
+  },
+  {
+    id: 'black-porcelain',
+    label: '블랙 포세린 타일',
+    baseColor: '#2d3138',
+    accentColor: '#1b1e24',
+    pattern: 'tile',
+    roughness: 0.42,
+    repeatScale: 1.6,
+  },
+  {
+    id: 'terrazzo-tile',
+    label: '테라조 타일',
+    baseColor: '#e5e2dc',
+    accentColor: '#8d8880',
+    pattern: 'terrazzo',
+    roughness: 0.48,
+    repeatScale: 1.8,
+  },
+  {
+    id: 'wood-tile',
+    label: '베란다 우드 타일',
+    baseColor: '#b98f64',
+    accentColor: '#7a593a',
+    pattern: 'wood_tile',
+    roughness: 0.58,
+    repeatScale: 1.5,
+  },
+  {
+    id: 'hexa-tile',
+    label: '육각 헥사곤 타일',
+    baseColor: '#d3d8de',
+    accentColor: '#8b949e',
+    pattern: 'hexagon',
+    roughness: 0.52,
+    repeatScale: 2.2,
   },
 ];
 

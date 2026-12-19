@@ -31,6 +31,12 @@ const FLOOR_FILL_MAP: Record<string, string> = {
   'natural-wood': 'rgba(217, 179, 130, 0.25)',
   'walnut-wood': 'rgba(139, 98, 66, 0.28)',
   herringbone: 'rgba(196, 154, 108, 0.28)',
+  'light-marble': 'rgba(238, 240, 243, 0.28)',
+  'gray-tile': 'rgba(185, 192, 201, 0.28)',
+  'black-porcelain': 'rgba(45, 49, 56, 0.45)',
+  'terrazzo-tile': 'rgba(229, 226, 220, 0.28)',
+  'wood-tile': 'rgba(185, 143, 100, 0.28)',
+  'hexa-tile': 'rgba(211, 216, 222, 0.28)',
 };
 
 interface OpeningDragState {
