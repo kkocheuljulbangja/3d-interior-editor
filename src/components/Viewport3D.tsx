@@ -475,7 +475,15 @@ const RoomFloor3D: React.FC<{ room: Room; selected: boolean; onSelect: () => voi
 };
 
 export const Viewport3D: React.FC = () => {
-  const { project, selection, setSelection } = useFloorPlanStore();
+  const {
+    project,
+    activeTool,
+    selection,
+    setSelection,
+    deleteWall,
+    deleteOpening,
+    deleteRoom,
+  } = useFloorPlanStore();
 
   const center = useMemo(() => {
     if (project.walls.length === 0) return [8, 0, 6] as [number, number, number];
@@ -538,7 +546,10 @@ export const Viewport3D: React.FC = () => {
             key={room.id}
             room={room}
             selected={selection?.type === 'room' && selection.id === room.id}
-            onSelect={() => setSelection({ type: 'room', id: room.id })}
+            onSelect={() => {
+              if (activeTool === 'eraser') deleteRoom(room.id);
+              else setSelection({ type: 'room', id: room.id });
+            }}
           />
         ))}
 
@@ -553,10 +564,14 @@ export const Viewport3D: React.FC = () => {
                 ? selection.openingId
                 : null
             }
-            onSelectWall={() => setSelection({ type: 'wall', id: wall.id })}
-            onSelectOpening={(openingId) =>
-              setSelection({ type: 'opening', wallId: wall.id, openingId })
-            }
+            onSelectWall={() => {
+              if (activeTool === 'eraser') deleteWall(wall.id);
+              else setSelection({ type: 'wall', id: wall.id });
+            }}
+            onSelectOpening={(openingId) => {
+              if (activeTool === 'eraser') deleteOpening(wall.id, openingId);
+              else setSelection({ type: 'opening', wallId: wall.id, openingId });
+            }}
           />
         ))}
 

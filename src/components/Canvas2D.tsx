@@ -9,6 +9,7 @@ import type { Point2D } from '../types/floorplan';
 import {
   distanceMm,
   findNearestEndpoint,
+  isPointInPolygon,
   polygonAreaSqm,
   polygonCentroid,
   projectPointOnWall,
@@ -48,6 +49,9 @@ export const Canvas2D: React.FC = () => {
     setSelectedDoorStyle,
     setSelectedWindowStyle,
     deleteSelected,
+    deleteWall,
+    deleteOpening,
+    deleteRoom,
     addWall,
     addOpening,
     addRoom,
@@ -217,12 +221,56 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
-    // 선택 도구: 1순위 문/창문, 2순위 벽, 3순위 배경 팬
+    // 지우개 도구: 클릭 한 번으로 문/창문 -> 벽 -> 방 순서로 즉시 삭제!
+    if (activeTool === 'eraser') {
+      const hitRadius = Math.max(240, 14 / scale);
+
+      // 1) 문/창문 먼저 체크
+      for (const wall of project.walls) {
+        const proj = projectPointOnWall(raw, wall);
+        if (proj.distance < hitRadius) {
+          for (const op of wall.openings) {
+            if (Math.abs(proj.offsetMm - op.offsetMm) <= op.widthMm / 2 + 120) {
+              deleteOpening(wall.id, op.id);
+              return;
+            }
+          }
+        }
+      }
+
+      // 2) 벽 체크
+      let hitWallId: string | null = null;
+      let minDist = hitRadius;
+      for (const w of project.walls) {
+        const proj = projectPointOnWall(raw, w);
+        if (proj.distance < minDist) {
+          minDist = proj.distance;
+          hitWallId = w.id;
+        }
+      }
+      if (hitWallId) {
+        deleteWall(hitWallId);
+        return;
+      }
+
+      // 3) 방 체크
+      for (let i = project.rooms.length - 1; i >= 0; i--) {
+        if (isPointInPolygon(raw, project.rooms[i].polygon)) {
+          deleteRoom(project.rooms[i].id);
+          return;
+        }
+      }
+      return;
+    }
+
+    // 선택 도구: 1순위 문/창문, 2순위 벽, 3순위 방, 4순위 배경 팬
     if (activeTool === 'select') {
+      const hitRadius = Math.max(240, 14 / scale);
+
       // 1) 문/창문 클릭 먼저 판정
       for (const wall of project.walls) {
         const proj = projectPointOnWall(raw, wall);
-        if (proj.distance < 260) {
+        if (proj.distance < hitRadius) {
           for (const op of wall.openings) {
             if (Math.abs(proj.offsetMm - op.offsetMm) <= op.widthMm / 2 + 120) {
               setSelection({ type: 'opening', wallId: wall.id, openingId: op.id });
@@ -232,9 +280,9 @@ export const Canvas2D: React.FC = () => {
         }
       }
 
-      // 2) 벽 클릭 판정
+      // 2) 벽 클릭 판정 (줌 레벨과 무관하게 14px 이내면 확실히 잡힘)
       let hitWallId: string | null = null;
-      let minDist = 220;
+      let minDist = hitRadius;
       for (const w of project.walls) {
         const proj = projectPointOnWall(raw, w);
         if (proj.distance < minDist) {
@@ -245,6 +293,14 @@ export const Canvas2D: React.FC = () => {
       if (hitWallId) {
         setSelection({ type: 'wall', id: hitWallId });
         return;
+      }
+
+      // 3) 방 내부 클릭 판정
+      for (let i = project.rooms.length - 1; i >= 0; i--) {
+        if (isPointInPolygon(raw, project.rooms[i].polygon)) {
+          setSelection({ type: 'room', id: project.rooms[i].id });
+          return;
+        }
       }
 
       setSelection(null);
@@ -406,6 +462,11 @@ export const Canvas2D: React.FC = () => {
           {activeTool === 'select' && (
             <span className="px-2.5 py-1 rounded-md bg-slate-900/80 border border-slate-700 text-[11px] text-slate-300">
               벽·문·창문을 눌러 선택하고 Delete 키로 바로 삭제할 수 있어
+            </span>
+          )}
+          {activeTool === 'eraser' && (
+            <span className="px-2.5 py-1 rounded-md bg-rose-950/90 border border-rose-500/50 text-xs font-semibold text-rose-200">
+              지우개 모드: 지우고 싶은 벽·문·창문을 클릭하면 바로 삭제돼! (실수하면 되돌리기 버튼)
             </span>
           )}
           {activeTool === 'wall' && (
@@ -680,16 +741,7 @@ export const Canvas2D: React.FC = () => {
             const pyeong = sqm / 3.305785;
 
             return (
-              <g
-                key={room.id}
-                onClick={(e) => {
-                  if (activeTool === 'select') {
-                    e.stopPropagation();
-                    setSelection({ type: 'room', id: room.id });
-                  }
-                }}
-                className={activeTool === 'select' ? 'cursor-pointer' : ''}
-              >
+              <g key={room.id} style={{ pointerEvents: 'none' }}>
                 <polygon
                   points={pointsStr}
                   fill={FLOOR_FILL_MAP[room.floorMaterialId] ?? 'rgba(139, 92, 246, 0.2)'}

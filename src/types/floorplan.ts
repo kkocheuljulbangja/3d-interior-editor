@@ -107,6 +107,7 @@ export interface FloorPlanProject {
 
 export type EditorTool =
   | 'select'
+  | 'eraser'
   | 'wall'
   | 'door'
   | 'window'

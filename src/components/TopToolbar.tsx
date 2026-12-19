@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import {
   MousePointer2,
+  Eraser,
   PenLine,
   DoorOpen,
   AppWindow,
@@ -25,6 +26,7 @@ const TOOLS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'select', label: '선택', hint: '벽·방·문 선택 및 수정', icon: MousePointer2 },
+  { id: 'eraser', label: '지우개', hint: '벽·문·창문 클릭해서 바로 삭제', icon: Eraser },
   { id: 'wall', label: '벽 그리기', hint: '직각/사선 벽 추가', icon: PenLine },
   { id: 'door', label: '문 배치', hint: '벽 위에 방문 추가', icon: DoorOpen },
   { id: 'window', label: '창문 배치', hint: '벽 위에 창문 추가', icon: AppWindow },
