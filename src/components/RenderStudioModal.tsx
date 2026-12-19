@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Camera,
   Download,
@@ -7,6 +7,9 @@ import {
   X,
   Lock,
   SlidersHorizontal,
+  Maximize2,
+  Minimize2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 
@@ -34,13 +37,29 @@ export const RenderStudioModal: React.FC = () => {
   const [styleMemo, setStyleMemo] = useState(STYLE_PRESETS[0]);
   const [pin, setPin] = useState('');
   const [splitPercent, setSplitPercent] = useState(50);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [compareMode, setCompareMode] = useState<'split' | 'rendered_only'>('split');
+
+  useEffect(() => {
+    if (!renderStudioOpen) {
+      setIsFullscreen(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isFullscreen) setIsFullscreen(false);
+        else closeRenderStudio();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [renderStudioOpen, isFullscreen, closeRenderStudio]);
 
   if (!renderStudioOpen) return null;
 
   const activeItem =
     renderHistory.find((r) => r.id === activeRenderId) ?? renderHistory[0] ?? null;
 
-  // 현재 방금 찍은 스냅샷과 activeItem이 다르면 방금 찍은 3D 스냅샷을 미리보기로 보여줌
   const showingRendered =
     activeItem && activeItem.originalSnapshotUrl === pendingSnapshotUrl
       ? activeItem
@@ -58,34 +77,100 @@ export const RenderStudioModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div
+      className={`fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center ${
+        isFullscreen ? 'p-0' : 'p-4'
+      }`}
+    >
+      <div
+        className={`bg-slate-900 border-slate-700 shadow-2xl flex flex-col overflow-hidden transition-all ${
+          isFullscreen
+            ? 'w-screen h-screen rounded-none border-0'
+            : 'w-full max-w-5xl max-h-[92vh] rounded-2xl border'
+        }`}
+      >
         {/* 상단 헤더 */}
-        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-fuchsia-600 to-violet-600 flex items-center justify-center text-white shadow">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-fuchsia-600 to-violet-600 flex items-center justify-center text-white shadow shrink-0">
               <Camera className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-white">
-                4단계 · AI 사진급 실사 렌더링 & 전후 비교 스튜디오
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-white truncate">
+                AI 사진급 실사 렌더링 & 전후 비교 스튜디오
               </h2>
-              <p className="text-[11px] text-slate-400">
-                3D 구도와 배치한 가구·마감재를 그대로 유지한 채 실사 인테리어 사진으로 변환해 줘
-              </p>
+              {!isFullscreen && (
+                <p className="text-[11px] text-slate-400 truncate">
+                  3D 구도와 배치한 가구·마감재를 그대로 유지한 채 실사 인테리어 사진으로 변환해 줘
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] text-slate-300">
-              오늘 남은 렌더링:{' '}
-              <b className="text-emerald-300 font-mono">
-                {ai.dailyRenderRemaining} / {ai.dailyRenderLimit}회
-              </b>
-            </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* 실사 결과 있을 때: 실사만 보기 / 전후 비교 전환 */}
+            {showingRendered && (
+              <div className="flex rounded-lg overflow-hidden border border-slate-700 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setCompareMode('split')}
+                  className={`flex items-center gap-1 px-2.5 py-1 font-semibold transition ${
+                    compareMode === 'split'
+                      ? 'bg-violet-600 text-white'
+                      : 'bg-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3 h-3" /> 전후 비교
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompareMode('rendered_only')}
+                  className={`flex items-center gap-1 px-2.5 py-1 font-semibold transition ${
+                    compareMode === 'rendered_only'
+                      ? 'bg-fuchsia-600 text-white'
+                      : 'bg-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <ImageIcon className="w-3 h-3" /> 실사만 보기
+                </button>
+              </div>
+            )}
+
+            {/* ★ 전체화면 감상 / 원래 크기로 원복 버튼 */}
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((v) => !v)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                isFullscreen
+                  ? 'bg-amber-600 hover:bg-amber-500 border-amber-400 text-white'
+                  : 'bg-slate-800 hover:bg-violet-600 border-slate-700 text-slate-100'
+              }`}
+              title={isFullscreen ? '원래 스튜디오 크기로 되돌리기 (ESC)' : '렌더링 결과 전체화면으로 감상하기'}
+            >
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" /> 원래 크기로
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" /> 전체화면 감상
+                </>
+              )}
+            </button>
+
+            {!isFullscreen && (
+              <span className="hidden md:inline-block px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] text-slate-300">
+                남은 횟수:{' '}
+                <b className="text-emerald-300 font-mono">
+                  {ai.dailyRenderRemaining}/{ai.dailyRenderLimit}
+                </b>
+              </span>
+            )}
+
             <button
               type="button"
               onClick={closeRenderStudio}
+              title="스튜디오 닫기"
               className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
             >
               <X className="w-5 h-5" />
@@ -93,60 +178,61 @@ export const RenderStudioModal: React.FC = () => {
           </div>
         </div>
 
-        {/* 본문: 좌측 비교 뷰어 + 우측 프롬프트/실행 컨트롤 */}
+        {/* 본문: 좌측 비교 뷰어 + 우측 프롬프트 컨트롤(전체화면 시 숨김) */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* 메인 뷰어 영역 */}
-          <div className="flex-1 bg-slate-950 p-4 flex flex-col gap-3 min-w-0">
-            <div className="relative flex-1 min-h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-slate-900 flex items-center justify-center select-none">
+          <div className={`flex-1 bg-slate-950 flex flex-col gap-3 min-w-0 ${isFullscreen ? 'p-2' : 'p-4'}`}>
+            <div className="relative flex-1 min-h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-black flex items-center justify-center select-none">
               {showingRendered ? (
                 <>
-                  {/* 바탕: AI 실사 결과 이미지 (오른쪽 영역) */}
+                  {/* 바탕: AI 실사 결과 이미지 */}
                   <img
                     src={showingRendered.renderedImageUrl}
                     alt="AI 실사 렌더링 결과"
                     className="w-full h-full object-contain"
                   />
 
-                  {/* 위쪽 레이어: 3D 원본 스냅샷 (왼쪽 splitPercent% 만큼 잘라서 표시) */}
-                  <div
-                    className="absolute inset-0 overflow-hidden"
-                    style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
-                  >
-                    <img
-                      src={showingRendered.originalSnapshotUrl}
-                      alt="3D 원본 스냅샷"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
+                  {/* 전후 비교 모드일 때만 3D 원본 오버레이 + 슬라이더 표시 */}
+                  {compareMode === 'split' && (
+                    <>
+                      <div
+                        className="absolute inset-0 overflow-hidden"
+                        style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
+                      >
+                        <img
+                          src={showingRendered.originalSnapshotUrl}
+                          alt="3D 원본 스냅샷"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
 
-                  {/* 좌우 분할 세로선 */}
-                  <div
-                    className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.8)] pointer-events-none"
-                    style={{ left: `${splitPercent}%` }}
-                  >
-                    <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-slate-900 shadow-lg flex items-center justify-center">
-                      <SlidersHorizontal className="w-4 h-4" />
-                    </div>
-                  </div>
+                      <div
+                        className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.8)] pointer-events-none"
+                        style={{ left: `${splitPercent}%` }}
+                      >
+                        <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-slate-900 shadow-lg flex items-center justify-center">
+                          <SlidersHorizontal className="w-4 h-4" />
+                        </div>
+                      </div>
 
-                  {/* 좌/우 라벨 배지 */}
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/80 border border-slate-700 text-xs font-bold text-slate-200 pointer-events-none">
-                    3D 원본
-                  </span>
-                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-fuchsia-700/90 border border-fuchsia-400 text-xs font-bold text-white pointer-events-none">
-                    ✨ AI 실사 결과
-                  </span>
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-950/80 border border-slate-700 text-xs font-bold text-slate-200 pointer-events-none">
+                        3D 원본
+                      </span>
+                      <span className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-fuchsia-700/90 border border-fuchsia-400 text-xs font-bold text-white pointer-events-none">
+                        ✨ AI 실사 결과
+                      </span>
 
-                  {/* 투명 전체 범위 슬라이더 */}
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={splitPercent}
-                    onChange={(e) => setSplitPercent(Number(e.target.value))}
-                    aria-label="전후 비교 슬라이더"
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
-                  />
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={splitPercent}
+                        onChange={(e) => setSplitPercent(Number(e.target.value))}
+                        aria-label="전후 비교 슬라이더"
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
+                      />
+                    </>
+                  )}
                 </>
               ) : pendingSnapshotUrl ? (
                 <>
@@ -178,7 +264,7 @@ export const RenderStudioModal: React.FC = () => {
 
             {/* 하단: 버전별 갤러리 */}
             {renderHistory.length > 0 && (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 px-1">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span>생성된 실사 버전 갤러리 ({renderHistory.length}장)</span>
                   {showingRendered && (
@@ -205,7 +291,9 @@ export const RenderStudioModal: React.FC = () => {
                         type="button"
                         onClick={() => setActiveRenderId(item.id)}
                         className={`relative w-24 h-16 rounded-lg overflow-hidden border-2 shrink-0 transition ${
-                          isSel ? 'border-fuchsia-400 scale-[1.03]' : 'border-slate-700 opacity-75 hover:opacity-100'
+                          isSel
+                            ? 'border-fuchsia-400 scale-[1.03]'
+                            : 'border-slate-700 opacity-75 hover:opacity-100'
                         }`}
                       >
                         <img
@@ -224,77 +312,79 @@ export const RenderStudioModal: React.FC = () => {
             )}
           </div>
 
-          {/* 우측 스타일 메모 & 렌더링 실행 패널 */}
-          <div className="w-72 border-l border-slate-800 p-4 flex flex-col justify-between gap-4 bg-slate-900 overflow-y-auto shrink-0">
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-200 block">
-                  원하는 인테리어 스타일 메모
-                </label>
-                <textarea
-                  rows={4}
-                  value={styleMemo}
-                  onChange={(e) => setStyleMemo(e.target.value)}
-                  placeholder="예: 화이트 우드 미니멀, 따뜻한 간접조명, 리넨 커튼 느낌..."
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white focus:border-fuchsia-400 focus:outline-none resize-none leading-relaxed"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-slate-400 block">
-                  추천 스타일 원클릭 선택
-                </span>
-                <div className="space-y-1">
-                  {STYLE_PRESETS.map((preset, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setStyleMemo(preset)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md bg-slate-950/80 hover:bg-violet-950/60 border border-slate-800 hover:border-violet-500/50 text-[11px] text-slate-300 hover:text-white transition"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {ai.pinRequired && (
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1 text-xs font-semibold text-amber-300">
-                    <Lock className="w-3.5 h-3.5" /> 접속 PIN 번호
+          {/* 우측 스타일 메모 & 렌더링 실행 패널 (전체화면 감상 시 자동 숨김) */}
+          {!isFullscreen && (
+            <div className="w-72 border-l border-slate-800 p-4 flex flex-col justify-between gap-4 bg-slate-900 overflow-y-auto shrink-0">
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-200 block">
+                    원하는 인테리어 스타일 메모
                   </label>
-                  <input
-                    type="password"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    placeholder="PIN 입력"
-                    className="w-full bg-slate-950 border border-amber-500/50 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  <textarea
+                    rows={4}
+                    value={styleMemo}
+                    onChange={(e) => setStyleMemo(e.target.value)}
+                    placeholder="예: 화이트 우드 미니멀, 따뜻한 간접조명, 리넨 커튼 느낌..."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white focus:border-fuchsia-400 focus:outline-none resize-none leading-relaxed"
                   />
                 </div>
-              )}
 
-              {renderError && (
-                <div className="bg-rose-950/60 border border-rose-500/50 rounded-lg p-2.5 text-xs text-rose-200 leading-relaxed">
-                  {renderError}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-slate-400 block">
+                    추천 스타일 원클릭 선택
+                  </span>
+                  <div className="space-y-1">
+                    {STYLE_PRESETS.map((preset, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setStyleMemo(preset)}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md bg-slate-950/80 hover:bg-violet-950/60 border border-slate-800 hover:border-violet-500/50 text-[11px] text-slate-300 hover:text-white transition"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
-            </div>
 
-            <div className="space-y-2 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                disabled={isRenderingPhotoreal || !pendingSnapshotUrl}
-                onClick={() => void runPhotorealRender(styleMemo, pin)}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-xs font-bold text-white shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-50"
-              >
-                <Sparkles className="w-4 h-4" />
-                {isRenderingPhotoreal ? '실사 생성 중...' : 'AI 사진급 실사 렌더링 시작'}
-              </button>
-              <p className="text-[10px] text-slate-400 text-center">
-                결과가 나오면 이미지 위를 좌우로 밀어 3D 원본과 바로 비교할 수 있어!
-              </p>
+                {ai.pinRequired && (
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-1 text-xs font-semibold text-amber-300">
+                      <Lock className="w-3.5 h-3.5" /> 접속 PIN 번호
+                    </label>
+                    <input
+                      type="password"
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value)}
+                      placeholder="PIN 입력"
+                      className="w-full bg-slate-950 border border-amber-500/50 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                )}
+
+                {renderError && (
+                  <div className="bg-rose-950/60 border border-rose-500/50 rounded-lg p-2.5 text-xs text-rose-200 leading-relaxed">
+                    {renderError}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  disabled={isRenderingPhotoreal || !pendingSnapshotUrl}
+                  onClick={() => void runPhotorealRender(styleMemo, pin)}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-xs font-bold text-white shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {isRenderingPhotoreal ? '실사 생성 중...' : 'AI 사진급 실사 렌더링 시작'}
+                </button>
+                <p className="text-[10px] text-slate-400 text-center">
+                  결과가 나오면 상단 <b>전체화면 감상</b> 버튼으로 크게 볼 수 있어!
+                </p>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

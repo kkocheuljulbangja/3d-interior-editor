@@ -15,6 +15,7 @@ import {
   Trash2,
   Magnet,
   Wand2,
+  RotateCcw,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { EditorTool, FloorPlanProject } from '../types/floorplan';
@@ -50,6 +51,7 @@ export const TopToolbar: React.FC = () => {
     loadProject,
     loadSampleProject,
     resetEmptyProject,
+    triggerViewReset,
     undo,
   } = useFloorPlanStore();
 
@@ -286,6 +288,16 @@ export const TopToolbar: React.FC = () => {
           className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-violet-300"
         >
           <Sparkles className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={triggerViewReset}
+          title="2D/3D 분할 비율(50:50), 2D 도면 위치, 3D 시점을 처음 상태로 되돌려"
+          className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-sky-300 hover:text-white whitespace-nowrap shrink-0 transition"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>화면 원복</span>
         </button>
 
         <button

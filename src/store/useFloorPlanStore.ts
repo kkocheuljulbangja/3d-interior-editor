@@ -147,6 +147,8 @@ interface FloorPlanStore {
   renderError: string | null;
   renderHistory: RenderHistoryItem[];
   activeRenderId: string | null;
+  viewResetTick: number;
+  triggerViewReset: () => void;
   openRenderStudio: (snapshotUrl: string) => void;
   closeRenderStudio: () => void;
   setActiveRenderId: (id: string | null) => void;
@@ -180,6 +182,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   renderError: null,
   renderHistory: [],
   activeRenderId: null,
+  viewResetTick: 0,
   ai: {
     isAnalyzing: false,
     summary: null,
@@ -954,6 +957,11 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         selection: null,
       };
     }),
+
+  triggerViewReset: () => {
+    get().focusOverviewCamera();
+    set((s) => ({ viewResetTick: s.viewResetTick + 1 }));
+  },
 
   openRenderStudio: (snapshotUrl) =>
     set({

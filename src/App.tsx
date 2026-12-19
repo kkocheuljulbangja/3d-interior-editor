@@ -9,7 +9,7 @@ import { RenderStudioModal } from './components/RenderStudioModal';
 import { useFloorPlanStore } from './store/useFloorPlanStore';
 
 export const App: React.FC = () => {
-  const { ai, checkAiServerHealth, analyzeFloorPlanImage } = useFloorPlanStore();
+  const { ai, viewResetTick, checkAiServerHealth, analyzeFloorPlanImage } = useFloorPlanStore();
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   // 2D / 3D 화면 분할 비율 (기본 50%, 15% ~ 85% 조절 가능)
@@ -20,6 +20,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     void checkAiServerHealth();
   }, [checkAiServerHealth]);
+
+  useEffect(() => {
+    if (viewResetTick > 0) {
+      setSplitPercent(50);
+    }
+  }, [viewResetTick]);
 
   useEffect(() => {
     if (!isResizingSplit) return;

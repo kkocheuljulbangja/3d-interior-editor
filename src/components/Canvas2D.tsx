@@ -82,6 +82,7 @@ export const Canvas2D: React.FC = () => {
     gridSnapMm,
     selection,
     underlay,
+    viewResetTick,
     setSelection,
     setSelectedDoorStyle,
     setSelectedWindowStyle,
@@ -154,6 +155,14 @@ export const Canvas2D: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [deleteSelected, rotateFurniture, selection]);
+
+  // 상단 '화면 원복' 버튼 클릭 시 2D 줌·위치도 자동 초기화
+  useEffect(() => {
+    if (viewResetTick > 0) {
+      setScale(0.032);
+      setPan({ x: 55, y: 75 });
+    }
+  }, [viewResetTick]);
 
   // 도구가 바뀌면 진행 중인 임시 상태 초기화
   useEffect(() => {
