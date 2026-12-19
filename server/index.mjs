@@ -3,7 +3,8 @@ import express from 'express';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim();
+const FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
 app.use(express.json({ limit: '25mb' }));
 
@@ -225,41 +226,56 @@ app.post('/api/analyze-floorplan', async (req, res) => {
       previousProject
     );
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      DEFAULT_MODEL
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const modelsToTry = [
+      DEFAULT_MODEL,
+      ...FALLBACK_MODELS.filter((m) => m !== DEFAULT_MODEL),
+    ];
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: cleanBase64,
+    let response = null;
+    let usedModel = DEFAULT_MODEL;
+    let lastErrText = '';
+
+    for (const modelName of modelsToTry) {
+      usedModel = modelName;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType,
+                    data: cleanBase64,
+                  },
                 },
-              },
-            ],
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
           },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+        }),
+      });
 
-    if (!response.ok) {
-      const errText = await response.text();
+      if (response.ok) break;
+      lastErrText = await response.text();
+      if (response.status !== 404) break;
+    }
+
+    if (!response || !response.ok) {
       return res.status(502).json({
         error: 'GEMINI_API_ERROR',
-        message: `AI 도면 분석 호출에 실패했어 (HTTP ${response.status}). API 키나 할당량을 확인해 줘.`,
-        details: errText.slice(0, 500),
+        message: `AI 도면 분석 호출에 실패했어 (HTTP ${response?.status ?? 500}, 모델: ${usedModel}).`,
+        details: lastErrText.slice(0, 500),
       });
     }
 
