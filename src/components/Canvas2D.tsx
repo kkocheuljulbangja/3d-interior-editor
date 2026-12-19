@@ -5,6 +5,7 @@ import {
   WINDOW_PRESETS,
   getPresetForOpening,
 } from '../data/openingCatalog';
+import { isFurnitureResizable } from '../data/furnitureCatalog';
 import type { Point2D } from '../types/floorplan';
 import {
   distanceMm,
@@ -58,6 +59,17 @@ interface FurnitureRotateState {
   id: string;
 }
 
+interface FurnitureResizeState {
+  id: string;
+  edge: 'left' | 'right' | 'top' | 'bottom';
+  /** 드래그 시작 시 고정되는 반대쪽 변의 중심점 (월드 좌표 mm) */
+  anchorWorld: Point2D;
+  /** 가구의 회전 각도 (라디안) */
+  rad: number;
+  origWidth: number;
+  origDepth: number;
+}
+
 export const Canvas2D: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -105,6 +117,7 @@ export const Canvas2D: React.FC = () => {
   const [openingEditDrag, setOpeningEditDrag] = useState<OpeningEditDragState | null>(null);
   const [furnitureDrag, setFurnitureDrag] = useState<FurnitureDragState | null>(null);
   const [furnitureRotate, setFurnitureRotate] = useState<FurnitureRotateState | null>(null);
+  const [furnitureResize, setFurnitureResize] = useState<FurnitureResizeState | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -120,6 +133,7 @@ export const Canvas2D: React.FC = () => {
         setOpeningEditDrag(null);
         setFurnitureDrag(null);
         setFurnitureRotate(null);
+        setFurnitureResize(null);
       }
       if ((e.key === 'r' || e.key === 'R') && !isEditingInput && selection?.type === 'furniture') {
         e.preventDefault();
@@ -383,6 +397,47 @@ export const Canvas2D: React.FC = () => {
 
     const raw = screenToMm(e.clientX, e.clientY);
 
+    // 가구 4방향 크기 조절 핸들 드래그 중 (회전 각도 반영, 25mm 스냅)
+    if (furnitureResize) {
+      const target = project.furniture.find((f) => f.id === furnitureResize.id);
+      if (target) {
+        const { edge, anchorWorld, rad, origWidth, origDepth } = furnitureResize;
+        const ux = Math.cos(rad);
+        const uy = Math.sin(rad);
+        const vx = -uy;
+        const vy = ux;
+        const dx = raw.x - anchorWorld.x;
+        const dy = raw.y - anchorWorld.y;
+        const MIN_SIZE = edge === 'top' || edge === 'bottom'
+          ? target.category === 'shower_glass' || target.category === 'partition' ? 40 : 120
+          : 150;
+        const snap25 = (val: number) => Math.max(MIN_SIZE, Math.round(val / 25) * 25);
+
+        if (edge === 'right' || edge === 'left') {
+          const sign = edge === 'right' ? 1 : -1;
+          const proj = (dx * ux + dy * uy) * sign;
+          const nextW = snap25(proj);
+          const nextCx = Math.round(anchorWorld.x + ux * sign * (nextW / 2));
+          const nextCy = Math.round(anchorWorld.y + uy * sign * (nextW / 2));
+          updateFurnitureLive(target.id, {
+            dimensionsMm: { ...target.dimensionsMm, width: nextW, depth: origDepth },
+            position: { x: nextCx, y: nextCy, z: target.position.z },
+          });
+        } else {
+          const sign = edge === 'bottom' ? 1 : -1;
+          const proj = (dx * vx + dy * vy) * sign;
+          const nextD = snap25(proj);
+          const nextCx = Math.round(anchorWorld.x + vx * sign * (nextD / 2));
+          const nextCy = Math.round(anchorWorld.y + vy * sign * (nextD / 2));
+          updateFurnitureLive(target.id, {
+            dimensionsMm: { ...target.dimensionsMm, width: origWidth, depth: nextD },
+            position: { x: nextCx, y: nextCy, z: target.position.z },
+          });
+        }
+      }
+      return;
+    }
+
     // 가구 회전 손잡이 드래그 중 (기본 15° 스냅, Shift 누르면 1° 자유 회전)
     if (furnitureRotate) {
       const target = project.furniture.find((f) => f.id === furnitureRotate.id);
@@ -486,6 +541,10 @@ export const Canvas2D: React.FC = () => {
 
   const handleMouseUp = () => {
     setIsPanning(false);
+    if (furnitureResize) {
+      setFurnitureResize(null);
+      return;
+    }
     if (furnitureRotate) {
       setFurnitureRotate(null);
       return;
@@ -1254,21 +1313,125 @@ export const Canvas2D: React.FC = () => {
                   {hasConflict ? '⚠ 방문 간섭!' : `${w}×${d}`}
                 </text>
 
-                {/* ★ 선택 시 가구 마우스 회전 손잡이 (드래그로 360° 회전) */}
+                {/* ★ 선택 시 가구 마우스 회전 손잡이 + 4방향 크기 조절 핸들 (변기 등 고정형 제외) */}
                 {isSel && (
                   <g>
+                    {isFurnitureResizable(item.category) && (() => {
+                      const rad = (item.rotationDeg * Math.PI) / 180;
+                      const ux = Math.cos(rad);
+                      const uy = Math.sin(rad);
+                      const vx = -uy;
+                      const vy = ux;
+                      const startResize = (
+                        e: React.MouseEvent,
+                        edge: 'left' | 'right' | 'top' | 'bottom'
+                      ) => {
+                        if (e.button !== 0) return;
+                        e.stopPropagation();
+                        pushHistorySnapshot();
+                        let anchorWorld: Point2D;
+                        if (edge === 'right') {
+                          anchorWorld = {
+                            x: item.position.x - ux * (w / 2),
+                            y: item.position.y - uy * (w / 2),
+                          };
+                        } else if (edge === 'left') {
+                          anchorWorld = {
+                            x: item.position.x + ux * (w / 2),
+                            y: item.position.y + uy * (w / 2),
+                          };
+                        } else if (edge === 'bottom') {
+                          anchorWorld = {
+                            x: item.position.x - vx * (d / 2),
+                            y: item.position.y - vy * (d / 2),
+                          };
+                        } else {
+                          anchorWorld = {
+                            x: item.position.x + vx * (d / 2),
+                            y: item.position.y + vy * (d / 2),
+                          };
+                        }
+                        setFurnitureResize({
+                          id: item.id,
+                          edge,
+                          anchorWorld,
+                          rad,
+                          origWidth: w,
+                          origDepth: d,
+                        });
+                      };
+
+                      const hr = 7 / scale;
+                      return (
+                        <>
+                          {/* 좌측 폭 핸들 */}
+                          <rect
+                            x={-w / 2 - hr}
+                            y={-hr}
+                            width={hr * 2}
+                            height={hr * 2}
+                            rx={2 / scale}
+                            fill="#ffffff"
+                            stroke="#0284c7"
+                            strokeWidth={2 / scale}
+                            className="cursor-ew-resize"
+                            onMouseDown={(e) => startResize(e, 'left')}
+                          />
+                          {/* 우측 폭 핸들 */}
+                          <rect
+                            x={w / 2 - hr}
+                            y={-hr}
+                            width={hr * 2}
+                            height={hr * 2}
+                            rx={2 / scale}
+                            fill="#ffffff"
+                            stroke="#0284c7"
+                            strokeWidth={2 / scale}
+                            className="cursor-ew-resize"
+                            onMouseDown={(e) => startResize(e, 'right')}
+                          />
+                          {/* 상단 세로 핸들 */}
+                          <rect
+                            x={-hr}
+                            y={-d / 2 - hr}
+                            width={hr * 2}
+                            height={hr * 2}
+                            rx={2 / scale}
+                            fill="#ffffff"
+                            stroke="#0284c7"
+                            strokeWidth={2 / scale}
+                            className="cursor-ns-resize"
+                            onMouseDown={(e) => startResize(e, 'top')}
+                          />
+                          {/* 하단 세로 핸들 */}
+                          <rect
+                            x={-hr}
+                            y={d / 2 - hr}
+                            width={hr * 2}
+                            height={hr * 2}
+                            rx={2 / scale}
+                            fill="#ffffff"
+                            stroke="#0284c7"
+                            strokeWidth={2 / scale}
+                            className="cursor-ns-resize"
+                            onMouseDown={(e) => startResize(e, 'bottom')}
+                          />
+                        </>
+                      );
+                    })()}
+
                     <line
                       x1={0}
                       y1={-d / 2}
                       x2={0}
-                      y2={-d / 2 - 26 / scale}
+                      y2={-d / 2 - 28 / scale}
                       stroke="#38bdf8"
                       strokeWidth={2 / scale}
                       style={{ pointerEvents: 'none' }}
                     />
                     <circle
                       cx={0}
-                      cy={-d / 2 - 26 / scale}
+                      cy={-d / 2 - 28 / scale}
                       r={10 / scale}
                       fill="#0284c7"
                       stroke="#ffffff"
@@ -1283,7 +1446,7 @@ export const Canvas2D: React.FC = () => {
                     />
                     <text
                       x={0}
-                      y={-d / 2 - 22.5 / scale}
+                      y={-d / 2 - 24.5 / scale}
                       textAnchor="middle"
                       fill="#ffffff"
                       fontSize={11 / scale}
@@ -1295,7 +1458,7 @@ export const Canvas2D: React.FC = () => {
                     {furnitureRotate?.id === item.id && (
                       <text
                         x={0}
-                        y={-d / 2 - 42 / scale}
+                        y={-d / 2 - 44 / scale}
                         textAnchor="middle"
                         fill="#7dd3fc"
                         fontSize={11 / scale}

@@ -30,6 +30,7 @@ export const FurnitureMesh3D: React.FC<{
   const h = item.dimensionsMm.height * MM_TO_M;
   const x = item.position.x * MM_TO_M;
   const z = item.position.y * MM_TO_M;
+  const yElev = (item.position.z || 0) * MM_TO_M;
   const rotY = (-item.rotationDeg * Math.PI) / 180;
 
   const matProps = getMaterialProps(item.material);
@@ -350,6 +351,135 @@ export const FurnitureMesh3D: React.FC<{
           </group>
         );
 
+      case 'toilet':
+        return (
+          <group>
+            {/* 뒤쪽 물탱크 */}
+            <mesh position={[0, h * 0.56, -d * 0.34]}>
+              <boxGeometry args={[w * 0.92, h * 0.84, d * 0.28]} />
+              <meshStandardMaterial color={mainColor} roughness={0.22} />
+            </mesh>
+            {/* 변기 받침 기둥 */}
+            <mesh position={[0, h * 0.24, d * 0.04]}>
+              <cylinderGeometry args={[w * 0.34, w * 0.28, h * 0.48, 20]} />
+              <meshStandardMaterial color={mainColor} roughness={0.22} />
+            </mesh>
+            {/* 변기 시트/림 */}
+            <mesh position={[0, h * 0.52, d * 0.1]}>
+              <cylinderGeometry args={[w * 0.44, w * 0.38, 0.09, 24]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.18} />
+            </mesh>
+          </group>
+        );
+
+      case 'vanity_sink':
+        return (
+          <group>
+            {/* 하부장 */}
+            <mesh position={[0, h * 0.42, 0]}>
+              <boxGeometry args={[w * 0.94, h * 0.84, d * 0.9]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 세면대 상판 */}
+            <mesh position={[0, h * 0.88, 0]}>
+              <boxGeometry args={[w, h * 0.1, d]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.2} />
+            </mesh>
+            {/* 세면 볼 안쪽 */}
+            <mesh position={[0, h * 0.935, d * 0.04]}>
+              <boxGeometry args={[w * 0.64, 0.02, d * 0.58]} />
+              <meshStandardMaterial color="#dbeafe" roughness={0.15} />
+            </mesh>
+            {/* 수전(수도꼭지) */}
+            <mesh position={[0, h * 1.02, -d * 0.32]}>
+              <cylinderGeometry args={[0.02, 0.025, 0.16, 12]} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.8} roughness={0.2} />
+            </mesh>
+          </group>
+        );
+
+      case 'bathtub':
+        return (
+          <group>
+            {/* 욕조 외곽 */}
+            <mesh position={[0, h * 0.5, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} roughness={0.22} />
+            </mesh>
+            {/* 욕조 안쪽 물/파인 부분 표현 */}
+            <mesh position={[0, h - 0.01, 0]}>
+              <boxGeometry args={[w * 0.84, 0.04, d * 0.76]} />
+              <meshStandardMaterial color="#e0f2fe" roughness={0.15} />
+            </mesh>
+          </group>
+        );
+
+      case 'shower_glass':
+        return (
+          <group>
+            {/* 강화유리 칸막이 */}
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, Math.max(0.02, d * 0.4)]} />
+              <meshStandardMaterial
+                color={selected ? '#38bdf8' : '#bae6fd'}
+                transparent
+                opacity={0.35}
+                roughness={0.1}
+                metalness={0.1}
+              />
+            </mesh>
+            {/* 상/하/좌/우 슬림 메탈 프레임 */}
+            <mesh position={[0, h - 0.02, 0]}>
+              <boxGeometry args={[w, 0.04, Math.max(0.04, d)]} />
+              <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+            </mesh>
+            <mesh position={[0, 0.02, 0]}>
+              <boxGeometry args={[w, 0.04, Math.max(0.04, d)]} />
+              <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+            </mesh>
+            <mesh position={[-w / 2 + 0.02, h / 2, 0]}>
+              <boxGeometry args={[0.04, h, Math.max(0.04, d)]} />
+              <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+            </mesh>
+            <mesh position={[w / 2 - 0.02, h / 2, 0]}>
+              <boxGeometry args={[0.04, h, Math.max(0.04, d)]} />
+              <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+            </mesh>
+          </group>
+        );
+
+      case 'bath_mirror':
+        return (
+          <group>
+            {/* 거울장 본체 */}
+            <mesh position={[0, h / 2, -d * 0.08]}>
+              <boxGeometry args={[w, h, d * 0.84]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 전면 거울 유리 */}
+            <mesh position={[0, h / 2, d * 0.44]}>
+              <boxGeometry args={[w * 0.96, h * 0.94, 0.02]} />
+              <meshStandardMaterial color="#e0f2fe" metalness={0.85} roughness={0.1} />
+            </mesh>
+          </group>
+        );
+
+      case 'wall_cabinet':
+        return (
+          <group>
+            {/* 벽 돌출장 / 상부장 본체 */}
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 중앙 문 분할선 */}
+            <mesh position={[0, h / 2, d / 2 + 0.005]}>
+              <boxGeometry args={[0.014, h * 0.94, 0.01]} />
+              <meshStandardMaterial color="#94a3b8" />
+            </mesh>
+          </group>
+        );
+
       case 'partition':
       default:
         return (
@@ -364,7 +494,7 @@ export const FurnitureMesh3D: React.FC<{
   };
 
   return (
-    <group position={[x, 0.01, z]} rotation={[0, rotY, 0]} onClick={handleClick}>
+    <group position={[x, 0.01 + yElev, z]} rotation={[0, rotY, 0]} onClick={handleClick}>
       {renderShape()}
 
       {/* 선택 또는 방문 간섭 경고 외곽 가이드 */}

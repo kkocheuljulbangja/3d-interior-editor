@@ -4,9 +4,10 @@ import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { LayoutSlotKey } from '../types/floorplan';
 
-const GROUPS: Array<'거실·침실' | '주방·다이닝' | '수납·서재·기타'> = [
+const GROUPS: Array<'거실·침실' | '주방·다이닝' | '화장실·욕실' | '수납·서재·기타'> = [
   '거실·침실',
   '주방·다이닝',
+  '화장실·욕실',
   '수납·서재·기타',
 ];
 
@@ -49,7 +50,7 @@ export const FurnitureSidebar: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <Armchair className="w-4 h-4 text-violet-400" />
           <span className="text-xs font-bold text-slate-100">
-            가구 15종 ({project.furniture.length})
+            가구·욕실 ({project.furniture.length})
           </span>
         </div>
         <button

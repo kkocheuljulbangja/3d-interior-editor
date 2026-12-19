@@ -22,7 +22,11 @@ import {
   LIGHTING_PRESETS,
   WALL_MATERIALS,
 } from '../data/materialCatalog';
-import { FURNITURE_COLORS, FURNITURE_MATERIALS } from '../data/furnitureCatalog';
+import {
+  FURNITURE_COLORS,
+  FURNITURE_MATERIALS,
+  isFurnitureResizable,
+} from '../data/furnitureCatalog';
 import { evaluateFurnitureClearance } from '../utils/clearance';
 import type { FurnitureItem, OpeningStyle } from '../types/floorplan';
 
@@ -470,63 +474,93 @@ export const InspectorPanel: React.FC = () => {
               />
             </label>
 
-            {/* 가로/세로/높이 mm */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <label className="space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">가로(mm)</span>
+            {/* 가로/세로/높이 mm + 벽부착 바닥 높이(mm) */}
+            {isFurnitureResizable(selectedFurniture.category) ? (
+              <div className="grid grid-cols-3 gap-1.5">
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-slate-400 block">가로(mm)</span>
+                  <input
+                    type="number"
+                    step={50}
+                    min={100}
+                    value={selectedFurniture.dimensionsMm.width}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, {
+                        dimensionsMm: {
+                          ...selectedFurniture.dimensionsMm,
+                          width: Math.max(100, Number(e.target.value) || 500),
+                        },
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-slate-400 block">세로(mm)</span>
+                  <input
+                    type="number"
+                    step={50}
+                    min={40}
+                    value={selectedFurniture.dimensionsMm.depth}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, {
+                        dimensionsMm: {
+                          ...selectedFurniture.dimensionsMm,
+                          depth: Math.max(40, Number(e.target.value) || 500),
+                        },
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-slate-400 block">높이(mm)</span>
+                  <input
+                    type="number"
+                    step={50}
+                    min={100}
+                    value={selectedFurniture.dimensionsMm.height}
+                    onChange={(e) =>
+                      updateFurniture(selectedFurniture.id, {
+                        dimensionsMm: {
+                          ...selectedFurniture.dimensionsMm,
+                          height: Math.max(100, Number(e.target.value) || 500),
+                        },
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-400 bg-slate-900/80 border border-slate-800 rounded px-2 py-1.5">
+                표준 고정 크기 ({selectedFurniture.dimensionsMm.width}×
+                {selectedFurniture.dimensionsMm.depth}×{selectedFurniture.dimensionsMm.height}mm)
+              </div>
+            )}
+
+            <label className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span>바닥에서 띄운 높이 (벽걸이/상부장)</span>
+              <div className="flex items-center gap-1">
                 <input
                   type="number"
                   step={50}
-                  min={100}
-                  value={selectedFurniture.dimensionsMm.width}
+                  min={0}
+                  max={2200}
+                  value={selectedFurniture.position.z}
                   onChange={(e) =>
                     updateFurniture(selectedFurniture.id, {
-                      dimensionsMm: {
-                        ...selectedFurniture.dimensionsMm,
-                        width: Math.max(100, Number(e.target.value) || 500),
+                      position: {
+                        ...selectedFurniture.position,
+                        z: Math.max(0, Math.min(2200, Number(e.target.value) || 0)),
                       },
                     })
                   }
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
+                  className="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-right text-white"
                 />
-              </label>
-              <label className="space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">세로(mm)</span>
-                <input
-                  type="number"
-                  step={50}
-                  min={100}
-                  value={selectedFurniture.dimensionsMm.depth}
-                  onChange={(e) =>
-                    updateFurniture(selectedFurniture.id, {
-                      dimensionsMm: {
-                        ...selectedFurniture.dimensionsMm,
-                        depth: Math.max(100, Number(e.target.value) || 500),
-                      },
-                    })
-                  }
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
-                />
-              </label>
-              <label className="space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">높이(mm)</span>
-                <input
-                  type="number"
-                  step={50}
-                  min={100}
-                  value={selectedFurniture.dimensionsMm.height}
-                  onChange={(e) =>
-                    updateFurniture(selectedFurniture.id, {
-                      dimensionsMm: {
-                        ...selectedFurniture.dimensionsMm,
-                        height: Math.max(100, Number(e.target.value) || 500),
-                      },
-                    })
-                  }
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-mono text-white"
-                />
-              </label>
-            </div>
+                <span>mm</span>
+              </div>
+            </label>
 
             {/* 회전 (15도 / 90도 단위) */}
             <div className="space-y-1">

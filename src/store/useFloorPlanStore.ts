@@ -800,7 +800,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
       id,
       category: preset.category,
       name: preset.name,
-      position: { x: targetPos.x, y: targetPos.y, z: 0 },
+      position: { x: targetPos.x, y: targetPos.y, z: preset.elevationMm ?? 0 },
       rotationDeg: 0,
       dimensionsMm: { ...preset.dimensionsMm },
       color: preset.color,

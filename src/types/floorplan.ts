@@ -65,7 +65,13 @@ export type FurnitureCategory =
   | 'bookshelf'
   | 'vanity'
   | 'washer_tower'
-  | 'partition';
+  | 'partition'
+  | 'toilet'
+  | 'vanity_sink'
+  | 'bathtub'
+  | 'shower_glass'
+  | 'bath_mirror'
+  | 'wall_cabinet';
 
 export interface FurnitureItem {
   id: string;

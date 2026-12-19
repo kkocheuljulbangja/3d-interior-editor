@@ -3,8 +3,12 @@ import type { FurnitureCategory, FurnitureItem } from '../types/floorplan';
 export interface FurniturePreset {
   category: FurnitureCategory;
   name: string;
-  group: '거실·침실' | '주방·다이닝' | '수납·서재·기타';
+  group: '거실·침실' | '주방·다이닝' | '화장실·욕실' | '수납·서재·기타';
   dimensionsMm: { width: number; depth: number; height: number };
+  /** 바닥으로부터 띄우는 높이 (mm, 벽 돌출장·욕실 거울용) */
+  elevationMm?: number;
+  /** 마우스 크기 조절 가능 여부 (기본 true, 양변기만 false) */
+  resizable?: boolean;
   color: string;
   material: FurnitureItem['material'];
   shortIcon: string;
@@ -149,7 +153,70 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     material: 'wood',
     shortIcon: '🧱',
   },
+  // 화장실·욕실 & 벽 돌출장
+  {
+    category: 'toilet',
+    name: '양변기',
+    group: '화장실·욕실',
+    dimensionsMm: { width: 420, depth: 680, height: 760 },
+    resizable: false,
+    color: '#f8fafc',
+    material: 'white',
+    shortIcon: '🚽',
+  },
+  {
+    category: 'vanity_sink',
+    name: '세면기 (세면대)',
+    group: '화장실·욕실',
+    dimensionsMm: { width: 650, depth: 500, height: 820 },
+    color: '#f8fafc',
+    material: 'white',
+    shortIcon: '🚰',
+  },
+  {
+    category: 'bathtub',
+    name: '욕조',
+    group: '화장실·욕실',
+    dimensionsMm: { width: 1600, depth: 750, height: 580 },
+    color: '#f1f5f9',
+    material: 'white',
+    shortIcon: '🛁',
+  },
+  {
+    category: 'shower_glass',
+    name: '샤워부스 유리 칸막이',
+    group: '화장실·욕실',
+    dimensionsMm: { width: 1000, depth: 40, height: 2050 },
+    color: '#bae6fd',
+    material: 'metal',
+    shortIcon: '🚿',
+  },
+  {
+    category: 'bath_mirror',
+    name: '욕실 거울 · 거울장',
+    group: '화장실·욕실',
+    dimensionsMm: { width: 850, depth: 150, height: 700 },
+    elevationMm: 1150,
+    color: '#e2e8f0',
+    material: 'white',
+    shortIcon: '🪞',
+  },
+  {
+    category: 'wall_cabinet',
+    name: '벽 돌출장 · 아일렛장',
+    group: '화장실·욕실',
+    dimensionsMm: { width: 1200, depth: 320, height: 650 },
+    elevationMm: 1350,
+    color: '#f1ece4',
+    material: 'white',
+    shortIcon: '🗄',
+  },
 ];
+
+export function isFurnitureResizable(category: FurnitureCategory): boolean {
+  const preset = FURNITURE_CATALOG.find((c) => c.category === category);
+  return preset?.resizable !== false;
+}
 
 export const FURNITURE_COLORS = [
   { label: '웜화이트', hex: '#f3efe8' },
