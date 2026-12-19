@@ -4,6 +4,7 @@ import express from 'express';
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview').trim();
+const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'MEDIUM').trim().toUpperCase();
 const FALLBACK_MODELS = [
   'gemini-3.1-pro-preview',
   'gemini-pro-latest',
@@ -18,6 +19,7 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     hasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
     model: DEFAULT_MODEL,
+    thinkingLevel: THINKING_LEVEL,
   });
 });
 
@@ -336,6 +338,14 @@ app.post('/api/analyze-floorplan', async (req, res) => {
         modelName
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+      const generationConfig = {
+        temperature: 0.15,
+        responseMimeType: 'application/json',
+      };
+      if (modelName.includes('gemini-3.1-pro')) {
+        generationConfig.thinkingConfig = { thinkingLevel: THINKING_LEVEL };
+      }
+
       response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -354,10 +364,7 @@ app.post('/api/analyze-floorplan', async (req, res) => {
               ],
             },
           ],
-          generationConfig: {
-            temperature: 0.15,
-            responseMimeType: 'application/json',
-          },
+          generationConfig,
         }),
       });
 
@@ -441,6 +448,6 @@ app.post('/api/analyze-floorplan', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`[3D 인테리어 에디터 AI 서버] http://localhost:${PORT} 실행 중`);
   console.log(
-    `[API 키 상태] ${process.env.GEMINI_API_KEY ? '연결됨 (' + DEFAULT_MODEL + ')' : '미설정 (.env 파일에 GEMINI_API_KEY 필요)'}`
+    `[API 키 상태] ${process.env.GEMINI_API_KEY ? '연결됨 (' + DEFAULT_MODEL + ', thinking=' + THINKING_LEVEL + ')' : '미설정 (.env 파일에 GEMINI_API_KEY 필요)'}`
   );
 });
