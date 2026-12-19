@@ -1040,6 +1040,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
           ceilingHeightMm: state.project.meta.ceilingHeightMm,
           roomName: activeRoom ? activeRoom.name : state.project.meta.name,
           furnitureSummary,
+          cameraMode: state.cameraMode,
         }),
       });
 

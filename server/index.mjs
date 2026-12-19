@@ -521,6 +521,7 @@ app.post('/api/render-photoreal', async (req, res) => {
       ceilingHeightMm,
       roomName,
       furnitureSummary,
+      cameraMode,
     } = req.body || {};
 
     if (!snapshotBase64) {
@@ -534,25 +535,48 @@ app.post('/api/render-photoreal', async (req, res) => {
       ? snapshotBase64.split(',')[1]
       : snapshotBase64;
 
-    const renderPrompt = `You are a world-class Korean architectural interior visualization photographer.
-Transform the attached 3D model-house viewport screenshot into a breathtaking, ultra-photorealistic interior photograph.
+    const isEyeLevel = cameraMode === 'eye_level';
 
-[CRITICAL STRUCTURAL PRESERVATION RULES]
-1. STRICTLY preserve the EXACT camera angle, perspective, room proportions, wall positions (including any slanted walls), window/door placements, and furniture positions/orientations shown in the 3D screenshot.
-2. Do NOT move, remove, or invent major walls, windows, or furniture that contradict the 3D layout.
-3. Replace the simple 3D geometric blocks with realistic, high-end Korean apartment interior finishes, realistic materials, subtle baseboard molding, clean window frames with realistic outdoor daylight, natural soft shadows, and realistic global illumination.
-4. Remove any 3D grid lines, wireframe selection boxes, or dark viewport background — turn the scene into a cohesive, real photographed room.
+    const renderPrompt = isEyeLevel
+      ? `You are a world-class Korean architectural interior photographer.
+Transform the attached eye-level 3D viewport screenshot into a genuine, ultra-photorealistic real-life apartment interior photograph.
 
-[SELECTED FINISHES & CONDITIONS]
-- Target space: ${roomName || '한국 아파트 실내'}
+[CRITICAL RULES FOR REAL INTERIOR PHOTOGRAPH]
+1. STRICTLY preserve the EXACT camera angle, room proportions, wall positions (including slanted walls), window/door placements, and furniture layout shown in the 3D screenshot.
+2. Render as a REAL full-scale lived-in Korean luxury apartment interior — NOT a miniature model, NOT a dollhouse.
+3. Add realistic ceiling finish with recessed LED downlights, crisp baseboard molding, natural daylight streaming through windows with realistic city/sky view outside, realistic wood grain / porcelain tile / silk wallpaper / fabric textures, and natural soft shadows.
+4. Remove all 3D grid lines and dark viewport background.
+
+[FINISHES & CONDITIONS]
+- Space: ${roomName || '한국 아파트 실내'}
 - Ceiling height: ${ceilingHeightMm || 2300}mm
 - Wall finish: ${wallSummary || '웜화이트 실크벽지'}
 - Floor finish: ${floorSummary || '내추럴 강마루 / 베이지 포세린 타일'}
-- Lighting mood: ${lightingLabel || '주백색 (4200K 자연광)'}
-- Placed furniture: ${furnitureSummary || '3D 화면에 배치된 가구 구성 유지'}
-- User style memo: ${styleMemo || '깔끔하고 따뜻한 한국 신축 아파트 모던 미니멀 인테리어, 매립 LED 조명과 은은한 자연채광'}
+- Lighting: ${lightingLabel || '주백색 (4200K 자연광)'}
+- Furniture: ${furnitureSummary || '3D 화면에 배치된 가구 유지'}
+- Style memo: ${styleMemo || '화이트 우드 모던 미니멀, 따뜻한 자연채광과 매립 LED 조명'}
 
-Output a single high-resolution photorealistic interior photograph.`;
+Output a single high-resolution photorealistic interior photograph.`
+      : `You are a world-class architectural 3D cutaway visualization artist.
+Transform the attached top-down/isometric 3D apartment floorplan screenshot into a clean, ultra-photorealistic 3D architectural cutaway floorplan render (like a luxury Korean apartment brochure 3D floorplan).
+
+[CRITICAL RULES FOR 3D CUTAWAY FLOORPLAN]
+1. NEVER place the floorplan inside another room! NEVER add outer background walls, background windows, ceiling, or a room surrounding the floorplan!
+2. Keep the entire surrounding background outside the apartment exterior walls as a clean, uniform, seamless soft neutral studio backdrop (soft light gray or matte studio backdrop) with only a subtle soft drop shadow under the apartment exterior walls.
+3. STRICTLY preserve the EXACT camera angle, exterior wall footprint (including slanted walls), interior partitions, window/door positions, and furniture layout from the 3D screenshot.
+4. Make all interior rooms look ultra-photorealistic inside the cutaway: real wood planks, porcelain tiles, realistic sofas/beds/tables/kitchen cabinets, crisp white cut wall top edges, and warm natural interior lighting.
+5. Remove all 3D grid lines completely.
+
+[FINISHES & CONDITIONS]
+- Space: ${roomName || '한국 아파트 전체 평면도'}
+- Ceiling height: ${ceilingHeightMm || 2300}mm
+- Wall finish: ${wallSummary || '웜화이트 실크벽지'}
+- Floor finish: ${floorSummary || '내추럴 강마루 / 베이지 포세린 타일'}
+- Lighting: ${lightingLabel || '주백색 (4200K 자연광)'}
+- Furniture: ${furnitureSummary || '3D 화면에 배치된 가구 유지'}
+- Style memo: ${styleMemo || '고급 한국 신축 아파트 3D 분양 카탈로그 스타일, 깔끔한 모던 우드 인테리어'}
+
+Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan render on a clean seamless studio backdrop.`;
 
     const modelsToTry = [
       IMAGE_MODEL,

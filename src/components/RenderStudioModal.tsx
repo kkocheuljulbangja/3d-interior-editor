@@ -10,6 +10,9 @@ import {
   Maximize2,
   Minimize2,
   Image as ImageIcon,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 
@@ -28,6 +31,7 @@ export const RenderStudioModal: React.FC = () => {
     renderError,
     renderHistory,
     activeRenderId,
+    cameraMode,
     ai,
     closeRenderStudio,
     setActiveRenderId,
@@ -39,10 +43,20 @@ export const RenderStudioModal: React.FC = () => {
   const [splitPercent, setSplitPercent] = useState(50);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [compareMode, setCompareMode] = useState<'split' | 'rendered_only'>('split');
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanningImg, setIsPanningImg] = useState(false);
+  const [panStart, setPanStart] = useState({ mx: 0, my: 0, px: 0, py: 0 });
+
+  const resetImgView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
 
   useEffect(() => {
     if (!renderStudioOpen) {
       setIsFullscreen(false);
+      resetImgView();
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -182,15 +196,97 @@ export const RenderStudioModal: React.FC = () => {
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* 메인 뷰어 영역 */}
           <div className={`flex-1 bg-slate-950 flex flex-col gap-3 min-w-0 ${isFullscreen ? 'p-2' : 'p-4'}`}>
-            <div className="relative flex-1 min-h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-black flex items-center justify-center select-none">
+            <div
+              className={`relative flex-1 min-h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-black flex items-center justify-center select-none ${
+                compareMode === 'rendered_only' && showingRendered
+                  ? isPanningImg
+                    ? 'cursor-grabbing'
+                    : zoom > 1
+                      ? 'cursor-grab'
+                      : 'cursor-zoom-in'
+                  : ''
+              }`}
+              onWheel={(e) => {
+                if (compareMode !== 'rendered_only' || !showingRendered) return;
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.15 : 0.87;
+                setZoom((z) => {
+                  const next = Math.max(1, Math.min(4, Number((z * factor).toFixed(2))));
+                  if (next === 1) setPan({ x: 0, y: 0 });
+                  return next;
+                });
+              }}
+              onMouseDown={(e) => {
+                if (compareMode !== 'rendered_only' || !showingRendered || e.button !== 0) return;
+                setIsPanningImg(true);
+                setPanStart({ mx: e.clientX, my: e.clientY, px: pan.x, py: pan.y });
+              }}
+              onMouseMove={(e) => {
+                if (!isPanningImg) return;
+                setPan({
+                  x: panStart.px + (e.clientX - panStart.mx),
+                  y: panStart.py + (e.clientY - panStart.my),
+                });
+              }}
+              onMouseUp={() => setIsPanningImg(false)}
+              onMouseLeave={() => setIsPanningImg(false)}
+            >
               {showingRendered ? (
                 <>
-                  {/* 바탕: AI 실사 결과 이미지 */}
+                  {/* 바탕: AI 실사 결과 이미지 (실사만 보기 모드 시 확대/축소 & 상하좌우 드래그 이동 지원) */}
                   <img
                     src={showingRendered.renderedImageUrl}
                     alt="AI 실사 렌더링 결과"
+                    draggable={false}
+                    style={
+                      compareMode === 'rendered_only'
+                        ? {
+                            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                            transition: isPanningImg ? 'none' : 'transform 120ms ease-out',
+                          }
+                        : undefined
+                    }
                     className="w-full h-full object-contain"
                   />
+
+                  {/* 실사만 보기 확대/축소 컨트롤 */}
+                  {compareMode === 'rendered_only' && (
+                    <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg p-1 shadow-lg">
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.min(4, Number((z + 0.35).toFixed(2))))}
+                        className="p-1.5 rounded hover:bg-slate-800 text-slate-200"
+                        title="확대"
+                      >
+                        <ZoomIn className="w-4 h-4" />
+                      </button>
+                      <span className="text-[11px] font-mono text-slate-300 px-1">
+                        {Math.round(zoom * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoom((z) => {
+                            const next = Math.max(1, Number((z - 0.35).toFixed(2)));
+                            if (next === 1) setPan({ x: 0, y: 0 });
+                            return next;
+                          })
+                        }
+                        className="p-1.5 rounded hover:bg-slate-800 text-slate-200"
+                        title="축소"
+                      >
+                        <ZoomOut className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetImgView}
+                        className="p-1.5 rounded hover:bg-slate-800 text-sky-300"
+                        title="원래 배율로"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* 전후 비교 모드일 때만 3D 원본 오버레이 + 슬라이더 표시 */}
                   {compareMode === 'split' && (
@@ -316,6 +412,18 @@ export const RenderStudioModal: React.FC = () => {
           {!isFullscreen && (
             <div className="w-72 border-l border-slate-800 p-4 flex flex-col justify-between gap-4 bg-slate-900 overflow-y-auto shrink-0">
               <div className="space-y-4">
+                <div className="bg-slate-950/90 border border-slate-800 rounded-lg p-2.5 text-[11px] text-slate-300 leading-relaxed">
+                  {cameraMode === 'eye_level' ? (
+                    <span>
+                      📸 현재 <b className="text-emerald-300">눈높이(1600mm) 실내 시점</b>으로 찍혔어! 실제 아파트 방 안 사진처럼 실사 렌더링돼.
+                    </span>
+                  ) : (
+                    <span>
+                      🏠 현재 <b className="text-sky-300">조감도(위에서 본 시점)</b>야! 깔끔한 건축 카탈로그 투시도로 렌더링돼. 실제 방 안 사진을 원하면 3D에서 <b>눈높이(1600mm) + 천장 켜짐</b> 후 찍어 봐!
+                    </span>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-200 block">
                     원하는 인테리어 스타일 메모
