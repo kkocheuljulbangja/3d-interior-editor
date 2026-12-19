@@ -514,7 +514,28 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     set((s) => ({
       history: [...s.history.slice(-19), cloneProject(s.project)],
       project: cloneProject(EMPTY_PROJECT),
+      underlay: {
+        dataUrl: null,
+        naturalWidth: 0,
+        naturalHeight: 0,
+        offsetXMm: 0,
+        offsetYMm: 0,
+        pixelsPerMm: 0.1,
+        opacity: 0.45,
+        visible: false,
+      },
       selection: null,
+      activeRoomCameraId: null,
+      layoutSlots: { A: null, B: null, C: null },
+      activeSlot: null,
+      ai: {
+        ...s.ai,
+        summary: null,
+        error: null,
+        errorCode: null,
+        questions: [],
+        lastImage: null,
+      },
     })),
 
   undo: () =>

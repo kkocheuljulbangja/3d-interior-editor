@@ -291,14 +291,15 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            if (confirm('현재 벽과 방을 모두 비우고 빈 도면으로 시작할까?')) {
+            if (confirm('이전 도면 밑그림과 모든 벽·방·가구를 전부 비우고 처음부터 시작할까?')) {
               resetEmptyProject();
             }
           }}
-          title="빈 도면으로 초기화"
-          className="p-1.5 rounded-md bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300"
+          title="이전 도면과 모든 내용을 싹 비우고 초기화"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-rose-950/70 hover:bg-rose-600 border border-rose-500/40 text-xs font-semibold text-rose-200 hover:text-white whitespace-nowrap shrink-0 transition"
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>비우기</span>
         </button>
       </div>
     </header>
