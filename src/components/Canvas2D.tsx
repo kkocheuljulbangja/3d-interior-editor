@@ -54,6 +54,10 @@ interface FurnitureDragState {
   offsetYMm: number;
 }
 
+interface FurnitureRotateState {
+  id: string;
+}
+
 export const Canvas2D: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -100,6 +104,7 @@ export const Canvas2D: React.FC = () => {
   const [openingDrag, setOpeningDrag] = useState<OpeningDragState | null>(null);
   const [openingEditDrag, setOpeningEditDrag] = useState<OpeningEditDragState | null>(null);
   const [furnitureDrag, setFurnitureDrag] = useState<FurnitureDragState | null>(null);
+  const [furnitureRotate, setFurnitureRotate] = useState<FurnitureRotateState | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -114,6 +119,11 @@ export const Canvas2D: React.FC = () => {
         setOpeningDrag(null);
         setOpeningEditDrag(null);
         setFurnitureDrag(null);
+        setFurnitureRotate(null);
+      }
+      if ((e.key === 'r' || e.key === 'R') && !isEditingInput && selection?.type === 'furniture') {
+        e.preventDefault();
+        rotateFurniture(selection.id, e.shiftKey ? 15 : 90);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingInput) {
         e.preventDefault();
@@ -129,7 +139,7 @@ export const Canvas2D: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [deleteSelected]);
+  }, [deleteSelected, rotateFurniture, selection]);
 
   // 도구가 바뀌면 진행 중인 임시 상태 초기화
   useEffect(() => {
@@ -373,6 +383,23 @@ export const Canvas2D: React.FC = () => {
 
     const raw = screenToMm(e.clientX, e.clientY);
 
+    // 가구 회전 손잡이 드래그 중 (기본 15° 스냅, Shift 누르면 1° 자유 회전)
+    if (furnitureRotate) {
+      const target = project.furniture.find((f) => f.id === furnitureRotate.id);
+      if (target) {
+        const dx = raw.x - target.position.x;
+        const dy = raw.y - target.position.y;
+        // 상단(-Y) 손잡이 기준 0도
+        let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+        deg = ((deg % 360) + 360) % 360;
+        const snapped = shiftPressed ? Math.round(deg) : Math.round(deg / 15) * 15;
+        updateFurnitureLive(furnitureRotate.id, {
+          rotationDeg: snapped % 360,
+        });
+      }
+      return;
+    }
+
     // 가구 바닥 드래그 이동 중 (25mm 스냅)
     if (furnitureDrag) {
       const target = project.furniture.find((f) => f.id === furnitureDrag.id);
@@ -459,6 +486,10 @@ export const Canvas2D: React.FC = () => {
 
   const handleMouseUp = () => {
     setIsPanning(false);
+    if (furnitureRotate) {
+      setFurnitureRotate(null);
+      return;
+    }
     if (furnitureDrag) {
       setFurnitureDrag(null);
       return;
@@ -1222,6 +1253,61 @@ export const Canvas2D: React.FC = () => {
                 >
                   {hasConflict ? '⚠ 방문 간섭!' : `${w}×${d}`}
                 </text>
+
+                {/* ★ 선택 시 가구 마우스 회전 손잡이 (드래그로 360° 회전) */}
+                {isSel && (
+                  <g>
+                    <line
+                      x1={0}
+                      y1={-d / 2}
+                      x2={0}
+                      y2={-d / 2 - 26 / scale}
+                      stroke="#38bdf8"
+                      strokeWidth={2 / scale}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                    <circle
+                      cx={0}
+                      cy={-d / 2 - 26 / scale}
+                      r={10 / scale}
+                      fill="#0284c7"
+                      stroke="#ffffff"
+                      strokeWidth={2.2 / scale}
+                      className="cursor-grab active:cursor-grabbing"
+                      onMouseDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.stopPropagation();
+                        pushHistorySnapshot();
+                        setFurnitureRotate({ id: item.id });
+                      }}
+                    />
+                    <text
+                      x={0}
+                      y={-d / 2 - 22.5 / scale}
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      fontSize={11 / scale}
+                      fontWeight="800"
+                      style={{ pointerEvents: 'none' }}
+                    >
+                      ↻
+                    </text>
+                    {furnitureRotate?.id === item.id && (
+                      <text
+                        x={0}
+                        y={-d / 2 - 42 / scale}
+                        textAnchor="middle"
+                        fill="#7dd3fc"
+                        fontSize={11 / scale}
+                        fontFamily="monospace"
+                        fontWeight="700"
+                        style={{ pointerEvents: 'none' }}
+                      >
+                        {item.rotationDeg}°
+                      </text>
+                    )}
+                  </g>
+                )}
               </g>
             );
           })}
