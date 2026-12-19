@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
+import {
+  DOOR_PRESETS,
+  WINDOW_PRESETS,
+  getPresetForOpening,
+} from '../data/openingCatalog';
 import type { Point2D } from '../types/floorplan';
 import {
   distanceMm,
@@ -12,7 +17,7 @@ import {
   wallAngleDeg,
   wallLengthMm,
 } from '../utils/geometry';
-import { Check, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 const FLOOR_FILL_MAP: Record<string, string> = {
   'beige-porcelain': 'rgba(226, 214, 196, 0.25)',
@@ -21,17 +26,28 @@ const FLOOR_FILL_MAP: Record<string, string> = {
   herringbone: 'rgba(196, 154, 108, 0.28)',
 };
 
+interface OpeningDragState {
+  wallId: string;
+  startOffsetMm: number;
+  currentOffsetMm: number;
+}
+
 export const Canvas2D: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const {
     project,
     activeTool,
+    selectedDoorStyle,
+    selectedWindowStyle,
     orthoSnap,
     gridSnapMm,
     selection,
     underlay,
     setSelection,
+    setSelectedDoorStyle,
+    setSelectedWindowStyle,
+    deleteSelected,
     addWall,
     addOpening,
     addRoom,
@@ -51,14 +67,23 @@ export const Canvas2D: React.FC = () => {
   const [calibPoints, setCalibPoints] = useState<Point2D[]>([]);
   const [calibInputMm, setCalibInputMm] = useState('4800');
   const [shiftPressed, setShiftPressed] = useState(false);
+  const [openingDrag, setOpeningDrag] = useState<OpeningDragState | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const isEditingInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
       if (e.key === 'Shift') setShiftPressed(true);
       if (e.key === 'Escape') {
         setWallStart(null);
         setRoomPoints([]);
         setCalibPoints([]);
+        setOpeningDrag(null);
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingInput) {
+        e.preventDefault();
+        deleteSelected();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -70,13 +95,14 @@ export const Canvas2D: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, []);
+  }, [deleteSelected]);
 
-  // 도구가 바뀌면 진행 중인 임시 점 초기화
+  // 도구가 바뀌면 진행 중인 임시 상태 초기화
   useEffect(() => {
     setWallStart(null);
     setRoomPoints([]);
     setCalibPoints([]);
+    setOpeningDrag(null);
   }, [activeTool]);
 
   const screenToMm = (clientX: number, clientY: number): Point2D => {
@@ -89,15 +115,12 @@ export const Canvas2D: React.FC = () => {
   };
 
   const getSnappedPoint = (raw: Point2D, referenceStart?: Point2D | null): Point2D => {
-    // 축척 보정은 이미지 위 정확한 점을 찍어야 하므로 스냅하지 않음
     if (activeTool === 'calibrate') {
       return { x: Math.round(raw.x), y: Math.round(raw.y) };
     }
-    // 1순위: 기존 벽 끝점 자석 스냅
     const endpoint = findNearestEndpoint(raw, project.walls, 180 / Math.max(scale / 0.055, 0.5));
     if (endpoint) return endpoint;
 
-    // 2순위: 격자 스냅 + 직각 스냅 (Shift 누르면 임시 반전)
     let pt = snapToGrid(raw, gridSnapMm);
     const useOrtho = shiftPressed ? !orthoSnap : orthoSnap;
     if (referenceStart && useOrtho) {
@@ -123,7 +146,6 @@ export const Canvas2D: React.FC = () => {
   };
 
   const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
-    // 휠 클릭 또는 우클릭은 화면 이동(팬)
     if (e.button === 1 || e.button === 2) {
       e.preventDefault();
       setIsPanning(true);
@@ -153,7 +175,6 @@ export const Canvas2D: React.FC = () => {
       } else {
         if (distanceMm(wallStart, snapped) >= 100) {
           addWall(wallStart, snapped, 150);
-          // 연속 그리기를 위해 방금 끝점을 다음 시작점으로 이어줌
           setWallStart(snapped);
         }
       }
@@ -162,7 +183,6 @@ export const Canvas2D: React.FC = () => {
 
     if (activeTool === 'room') {
       const snapped = getSnappedPoint(raw, roomPoints[roomPoints.length - 1] ?? null);
-      // 시작점 근처를 다시 클릭하면 다각형 완성
       if (roomPoints.length >= 3 && distanceMm(roomPoints[0], snapped) < 220) {
         addRoom(roomPoints);
         setRoomPoints([]);
@@ -172,10 +192,10 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
+    // 문/창문 배치: 벽 위에서 마우스를 눌러 드래그 시작!
     if (activeTool === 'door' || activeTool === 'window') {
-      // 가장 가까운 벽 찾기
       let closestWallId: string | null = null;
-      let closestDist = 320;
+      let closestDist = 360;
       let bestOffset = 0;
 
       for (const wall of project.walls) {
@@ -188,16 +208,33 @@ export const Canvas2D: React.FC = () => {
       }
 
       if (closestWallId) {
-        addOpening(closestWallId, activeTool, bestOffset);
+        setOpeningDrag({
+          wallId: closestWallId,
+          startOffsetMm: bestOffset,
+          currentOffsetMm: bestOffset,
+        });
       }
       return;
     }
 
-    // 선택 도구: 빈 배경 클릭 시 팬 시작 + 선택 해제
+    // 선택 도구: 1순위 문/창문, 2순위 벽, 3순위 배경 팬
     if (activeTool === 'select') {
-      // 먼저 벽 클릭 여부 확인
+      // 1) 문/창문 클릭 먼저 판정
+      for (const wall of project.walls) {
+        const proj = projectPointOnWall(raw, wall);
+        if (proj.distance < 260) {
+          for (const op of wall.openings) {
+            if (Math.abs(proj.offsetMm - op.offsetMm) <= op.widthMm / 2 + 120) {
+              setSelection({ type: 'opening', wallId: wall.id, openingId: op.id });
+              return;
+            }
+          }
+        }
+      }
+
+      // 2) 벽 클릭 판정
       let hitWallId: string | null = null;
-      let minDist = 200;
+      let minDist = 220;
       for (const w of project.walls) {
         const proj = projectPointOnWall(raw, w);
         if (proj.distance < minDist) {
@@ -223,7 +260,22 @@ export const Canvas2D: React.FC = () => {
       setPan({ x: panOriginRef.current.px + dx, y: panOriginRef.current.py + dy });
       return;
     }
+
     const raw = screenToMm(e.clientX, e.clientY);
+
+    // 문/창문 드래그 중이면 해당 벽 위로 투영해서 실시간 폭 업데이트
+    if (openingDrag) {
+      const targetWall = project.walls.find((w) => w.id === openingDrag.wallId);
+      if (targetWall) {
+        const proj = projectPointOnWall(raw, targetWall);
+        setOpeningDrag({
+          ...openingDrag,
+          currentOffsetMm: proj.offsetMm,
+        });
+      }
+      return;
+    }
+
     const refStart =
       activeTool === 'wall'
         ? wallStart
@@ -235,6 +287,49 @@ export const Canvas2D: React.FC = () => {
 
   const handleMouseUp = () => {
     setIsPanning(false);
+
+    if (openingDrag) {
+      const targetWall = project.walls.find((w) => w.id === openingDrag.wallId);
+      if (targetWall) {
+        const wLen = wallLengthMm(targetWall);
+        const dragDist = Math.abs(openingDrag.currentOffsetMm - openingDrag.startOffsetMm);
+        const isDoor = activeTool === 'door';
+        const chosenStyle = isDoor ? selectedDoorStyle : selectedWindowStyle;
+        const baseType = isDoor ? 'door' : 'window';
+
+        if (dragDist >= 220) {
+          // 드래그한 구간의 정중앙과 폭(50mm 단위 반올림)으로 배치!
+          const widthMm = Math.max(
+            400,
+            Math.min(wLen - 100, Math.round(dragDist / 50) * 50)
+          );
+          const centerMm = Math.round(
+            (openingDrag.startOffsetMm + openingDrag.currentOffsetMm) / 2
+          );
+          const safeCenter = Math.max(
+            widthMm / 2 + 40,
+            Math.min(wLen - widthMm / 2 - 40, centerMm)
+          );
+          addOpening(targetWall.id, baseType, safeCenter, {
+            style: chosenStyle,
+            widthMm,
+          });
+        } else {
+          // 짧게 클릭만 했을 때는 기본 크기로 깔끔하게 배치
+          const preset = getPresetForOpening(baseType, chosenStyle);
+          const widthMm = Math.min(wLen - 100, preset.defaultWidthMm);
+          const safeCenter = Math.max(
+            widthMm / 2 + 40,
+            Math.min(wLen - widthMm / 2 - 40, openingDrag.startOffsetMm)
+          );
+          addOpening(targetWall.id, baseType, safeCenter, {
+            style: chosenStyle,
+            widthMm,
+          });
+        }
+      }
+      setOpeningDrag(null);
+    }
   };
 
   const handleFinishRoom = () => {
@@ -251,7 +346,6 @@ export const Canvas2D: React.FC = () => {
       alert('실제 길이를 100mm 이상 숫자로 입력해 줘.');
       return;
     }
-    // 현재 화면상의 mm 거리를 기존 pixelsPerMm로 픽셀 거리 환산
     const currentDistMm = distanceMm(calibPoints[0], calibPoints[1]);
     const pixelDistance = currentDistMm * underlay.pixelsPerMm;
     applyCalibration(pixelDistance, realMm);
@@ -263,51 +357,162 @@ export const Canvas2D: React.FC = () => {
     setPan({ x: 55, y: 75 });
   };
 
-  // 밑그림 이미지의 mm 크기
   const underlayWidthMm =
     underlay.naturalWidth > 0 ? underlay.naturalWidth / underlay.pixelsPerMm : 0;
   const underlayHeightMm =
     underlay.naturalHeight > 0 ? underlay.naturalHeight / underlay.pixelsPerMm : 0;
 
+  // 드래그 중인 문/창문 미리보기 좌표 계산
+  const dragPreview = (() => {
+    if (!openingDrag) return null;
+    const wall = project.walls.find((w) => w.id === openingDrag.wallId);
+    if (!wall) return null;
+    const len = wallLengthMm(wall);
+    if (len <= 0) return null;
+    const ux = (wall.end.x - wall.start.x) / len;
+    const uy = (wall.end.y - wall.start.y) / len;
+    const minOff = Math.min(openingDrag.startOffsetMm, openingDrag.currentOffsetMm);
+    const maxOff = Math.max(openingDrag.startOffsetMm, openingDrag.currentOffsetMm);
+    const widthMm = Math.round(maxOff - minOff);
+    return {
+      wall,
+      x1: wall.start.x + ux * minOff,
+      y1: wall.start.y + uy * minOff,
+      x2: wall.start.x + ux * maxOff,
+      y2: wall.start.y + uy * maxOff,
+      midX: wall.start.x + ux * ((minOff + maxOff) / 2),
+      midY: wall.start.y + uy * ((minOff + maxOff) / 2),
+      widthMm,
+    };
+  })();
+
+  const selectionLabel =
+    selection?.type === 'opening'
+      ? '문/창문'
+      : selection?.type === 'wall'
+        ? '벽'
+        : selection?.type === 'room'
+          ? '방'
+          : null;
+
   return (
     <div className="relative w-full h-full bg-slate-950 overflow-hidden select-none">
-      {/* 상단 안내 배지 */}
-      <div className="absolute top-3 left-3 z-10 flex items-center gap-2 pointer-events-none">
-        <span className="px-2.5 py-1 rounded-md bg-slate-900/90 border border-slate-700 text-xs font-semibold text-slate-200 shadow">
-          2D 평면도 편집기 (mm)
-        </span>
-        {activeTool === 'wall' && (
-          <span className="px-2.5 py-1 rounded-md bg-violet-950/90 border border-violet-500/40 text-xs text-violet-200">
-            {wallStart
-              ? '끝점을 클릭해 벽을 완성해 (ESC로 끊기, Shift로 사선/직각 전환)'
-              : '벽 시작점을 클릭해'}
+      {/* 상단 안내 배지 + 선택 삭제 빠른 버튼 */}
+      <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2.5 py-1 rounded-md bg-slate-900/90 border border-slate-700 text-xs font-semibold text-slate-200 shadow">
+            2D 평면도 편집기 (mm)
           </span>
-        )}
-        {activeTool === 'door' && (
-          <span className="px-2.5 py-1 rounded-md bg-sky-950/90 border border-sky-500/40 text-xs text-sky-200">
-            문을 놓을 벽 위를 클릭해
-          </span>
-        )}
-        {activeTool === 'window' && (
-          <span className="px-2.5 py-1 rounded-md bg-cyan-950/90 border border-cyan-500/40 text-xs text-cyan-200">
-            창문을 놓을 벽 위를 클릭해
-          </span>
-        )}
-        {activeTool === 'room' && (
-          <span className="px-2.5 py-1 rounded-md bg-emerald-950/90 border border-emerald-500/40 text-xs text-emerald-200">
-            방 꼭짓점을 순서대로 찍고 시작점을 다시 눌러 완성해 ({roomPoints.length}개 점)
-          </span>
-        )}
-        {activeTool === 'calibrate' && (
-          <span className="px-2.5 py-1 rounded-md bg-amber-950/90 border border-amber-500/40 text-xs text-amber-200">
-            {calibPoints.length === 0
-              ? '축척 기준이 될 첫 번째 점을 찍어 (예: 거실 벽 시작점)'
-              : calibPoints.length === 1
-                ? '두 번째 점을 찍어 (예: 거실 벽 끝점)'
-                : '아래에서 실제 길이(mm)를 입력하고 적용해'}
-          </span>
+          {activeTool === 'select' && (
+            <span className="px-2.5 py-1 rounded-md bg-slate-900/80 border border-slate-700 text-[11px] text-slate-300">
+              벽·문·창문을 눌러 선택하고 Delete 키로 바로 삭제할 수 있어
+            </span>
+          )}
+          {activeTool === 'wall' && (
+            <span className="px-2.5 py-1 rounded-md bg-violet-950/90 border border-violet-500/40 text-xs text-violet-200">
+              {wallStart
+                ? '끝점을 클릭해 벽을 완성해 (ESC 끊기 · Shift 사선/직각 전환)'
+                : '새 벽을 세울 시작점을 클릭해'}
+            </span>
+          )}
+          {activeTool === 'door' && (
+            <span className="px-2.5 py-1 rounded-md bg-emerald-950/90 border border-emerald-500/40 text-xs text-emerald-200">
+              아래에서 문 종류를 고른 뒤, 벽 위에서 쭉 드래그해서 놓으면 그 크기로 문이 생겨!
+            </span>
+          )}
+          {activeTool === 'window' && (
+            <span className="px-2.5 py-1 rounded-md bg-sky-950/90 border border-sky-500/40 text-xs text-sky-200">
+              아래에서 창문 종류를 고른 뒤, 벽 위에서 쭉 드래그해서 놓으면 그 크기로 창문이 생겨!
+            </span>
+          )}
+          {activeTool === 'room' && (
+            <span className="px-2.5 py-1 rounded-md bg-emerald-950/90 border border-emerald-500/40 text-xs text-emerald-200">
+              방 꼭짓점을 순서대로 찍고 시작점을 다시 눌러 완성해 ({roomPoints.length}개 점)
+            </span>
+          )}
+          {activeTool === 'calibrate' && (
+            <span className="px-2.5 py-1 rounded-md bg-amber-950/90 border border-amber-500/40 text-xs text-amber-200">
+              {calibPoints.length === 0
+                ? '축척 기준이 될 첫 번째 점을 찍어'
+                : calibPoints.length === 1
+                  ? '두 번째 점을 찍어'
+                  : '아래에서 실제 길이(mm)를 입력하고 적용해'}
+            </span>
+          )}
+        </div>
+
+        {/* 선택된 벽/문/창문/방 빠른 삭제 버튼 */}
+        {selectionLabel && (
+          <button
+            type="button"
+            onClick={deleteSelected}
+            className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            선택된 {selectionLabel} 삭제 (Del)
+          </button>
         )}
       </div>
+
+      {/* ★ 문 종류 선택 바 (문 배치 도구 활성화 시) */}
+      {activeTool === 'door' && (
+        <div className="absolute top-12 left-3 z-20 flex flex-wrap items-center gap-1.5 bg-slate-900/95 border border-emerald-500/40 rounded-xl p-2 shadow-2xl">
+          {DOOR_PRESETS.map((preset) => {
+            const active = selectedDoorStyle === preset.style;
+            return (
+              <button
+                key={preset.style}
+                type="button"
+                onClick={() => setSelectedDoorStyle(preset.style)}
+                className={`px-2.5 py-1.5 rounded-lg text-left transition border ${
+                  active
+                    ? 'bg-emerald-600/30 border-emerald-400 text-white shadow'
+                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: preset.color2D }}
+                  />
+                  {preset.label}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{preset.shortDesc}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ★ 창문 종류 선택 바 (창문 배치 도구 활성화 시) */}
+      {activeTool === 'window' && (
+        <div className="absolute top-12 left-3 z-20 flex flex-wrap items-center gap-1.5 bg-slate-900/95 border border-sky-500/40 rounded-xl p-2 shadow-2xl">
+          {WINDOW_PRESETS.map((preset) => {
+            const active = selectedWindowStyle === preset.style;
+            return (
+              <button
+                key={preset.style}
+                type="button"
+                onClick={() => setSelectedWindowStyle(preset.style)}
+                className={`px-2.5 py-1.5 rounded-lg text-left transition border ${
+                  active
+                    ? 'bg-sky-600/30 border-sky-400 text-white shadow'
+                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: preset.color2D }}
+                  />
+                  {preset.label}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{preset.shortDesc}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* 방 그리기 완성 버튼 */}
       {activeTool === 'room' && roomPoints.length >= 3 && (
@@ -360,7 +565,7 @@ export const Canvas2D: React.FC = () => {
         </div>
       )}
 
-      {/* 우하단 줌 & 좌표 표시 */}
+      {/* 하단 좌표 & 줌 컨트롤 */}
       <div className="absolute bottom-3 left-3 z-10 flex items-center gap-2 text-[11px] font-mono text-slate-400 bg-slate-900/85 border border-slate-800 px-2.5 py-1 rounded-md">
         <span>
           X: {cursorMm ? Math.round(cursorMm.x) : 0}mm · Y:{' '}
@@ -413,7 +618,6 @@ export const Canvas2D: React.FC = () => {
         onContextMenu={(e) => e.preventDefault()}
       >
         <defs>
-          {/* 500mm / 1000mm 기준 격자 패턴 */}
           <pattern
             id="grid-minor"
             width={500 * scale}
@@ -449,9 +653,7 @@ export const Canvas2D: React.FC = () => {
         <rect width="100%" height="100%" fill="url(#grid-minor)" />
         <rect width="100%" height="100%" fill="url(#grid-major)" />
 
-        {/* 월드 좌표계 (mm) 그룹 */}
         <g transform={`translate(${pan.x}, ${pan.y}) scale(${scale})`}>
-          {/* 원점 십자선 */}
           <line x1={-500} y1={0} x2={500} y2={0} stroke="#475569" strokeWidth={2 / scale} />
           <line x1={0} y1={-500} x2={0} y2={500} stroke="#475569" strokeWidth={2 / scale} />
 
@@ -522,9 +724,8 @@ export const Canvas2D: React.FC = () => {
 
           {/* 벽체 (Walls) 및 개구부 (Openings) */}
           {project.walls.map((wall) => {
-            const isSelected =
-              (selection?.type === 'wall' && selection.id === wall.id) ||
-              (selection?.type === 'opening' && selection.wallId === wall.id);
+            const isWallSelected = selection?.type === 'wall' && selection.id === wall.id;
+            const hasSelectedOp = selection?.type === 'opening' && selection.wallId === wall.id;
             const len = wallLengthMm(wall);
             const midX = (wall.start.x + wall.end.x) / 2;
             const midY = (wall.start.y + wall.end.y) / 2;
@@ -532,7 +733,6 @@ export const Canvas2D: React.FC = () => {
             const dy = wall.end.y - wall.start.y;
             const ux = len > 0 ? dx / len : 1;
             const uy = len > 0 ? dy / len : 0;
-            // 법선 벡터 (치수 라벨 살짝 띄우기)
             const nx = -uy;
             const ny = ux;
 
@@ -544,7 +744,7 @@ export const Canvas2D: React.FC = () => {
                   y1={wall.start.y}
                   x2={wall.end.x}
                   y2={wall.end.y}
-                  stroke={isSelected ? '#a78bfa' : '#f1f5f9'}
+                  stroke={isWallSelected ? '#a78bfa' : hasSelectedOp ? '#cbd5e1' : '#f1f5f9'}
                   strokeWidth={Math.max(wall.thicknessMm, 80)}
                   strokeLinecap="square"
                 />
@@ -559,18 +759,14 @@ export const Canvas2D: React.FC = () => {
                   const isOpSelected =
                     selection?.type === 'opening' && selection.openingId === op.id;
 
-                  const opColor =
-                    op.type === 'window'
-                      ? '#38bdf8'
-                      : op.type === 'sliding_door'
-                        ? '#f59e0b'
-                        : '#34d399';
+                  const preset = getPresetForOpening(op.type, op.style);
+                  const opColor = isOpSelected ? '#f472b6' : preset.color2D;
 
                   return (
                     <g
                       key={op.id}
-                      onClick={(e) => {
-                        if (activeTool === 'select') {
+                      onMouseDown={(e) => {
+                        if (activeTool === 'select' && e.button === 0) {
                           e.stopPropagation();
                           setSelection({
                             type: 'opening',
@@ -579,37 +775,72 @@ export const Canvas2D: React.FC = () => {
                           });
                         }
                       }}
-                      className="cursor-pointer"
+                      className={activeTool === 'select' ? 'cursor-pointer' : ''}
                     >
-                      {/* 개구부 구간 표시 */}
+                      {/* 넓은 투명 클릭 영역 */}
+                      <line
+                        x1={p1x}
+                        y1={p1y}
+                        x2={p2x}
+                        y2={p2y}
+                        stroke="transparent"
+                        strokeWidth={Math.max(wall.thicknessMm + 220, 420)}
+                      />
+                      {/* 벽 뚫린 배경 */}
                       <line
                         x1={p1x}
                         y1={p1y}
                         x2={p2x}
                         y2={p2y}
                         stroke="#0f172a"
-                        strokeWidth={Math.max(wall.thicknessMm, 80) + 20}
+                        strokeWidth={Math.max(wall.thicknessMm, 80) + 24}
                       />
+                      {/* 개구부 종류별 색상 심볼 */}
                       <line
                         x1={p1x}
                         y1={p1y}
                         x2={p2x}
                         y2={p2y}
-                        stroke={isOpSelected ? '#f472b6' : opColor}
-                        strokeWidth={Math.max(wall.thicknessMm * 0.55, 60)}
+                        stroke={opColor}
+                        strokeWidth={
+                          preset.style === 'open_arch'
+                            ? 50
+                            : Math.max(wall.thicknessMm * 0.6, 75)
+                        }
+                        strokeDasharray={
+                          preset.style === 'open_arch'
+                            ? `${80} ${60}`
+                            : preset.style === 'pocket_door'
+                              ? `${140} ${50}`
+                              : undefined
+                        }
                       />
-                      {/* 방문 열림 반경 호(간단 표시) */}
-                      {op.type === 'door' && (
+                      {/* 여닫이/현관문 열림 반경 호 */}
+                      {(preset.style === 'hinged_door' || preset.style === 'entrance_door') && (
                         <circle
                           cx={p1x}
                           cy={p1y}
                           r={op.widthMm}
                           fill="none"
-                          stroke="rgba(52, 211, 153, 0.28)"
+                          stroke={isOpSelected ? 'rgba(244, 114, 182, 0.5)' : 'rgba(52, 211, 153, 0.28)'}
                           strokeWidth={1.5 / scale}
                           strokeDasharray={`${5 / scale} ${4 / scale}`}
                           style={{ pointerEvents: 'none' }}
                         />
+                      )}
+                      {/* 선택 시 개구부 폭 표시 */}
+                      {isOpSelected && (
+                        <text
+                          x={(p1x + p2x) / 2 + nx * (22 / scale)}
+                          y={(p1y + p2y) / 2 + ny * (22 / scale)}
+                          textAnchor="middle"
+                          fill="#f9a8d4"
+                          fontSize={11 / scale}
+                          fontWeight="700"
+                          style={{ pointerEvents: 'none' }}
+                        >
+                          {preset.label} ({op.widthMm}mm)
+                        </text>
                       )}
                     </g>
                   );
@@ -620,13 +851,13 @@ export const Canvas2D: React.FC = () => {
                   cx={wall.start.x}
                   cy={wall.start.y}
                   r={4.5 / scale}
-                  fill={isSelected ? '#c4b5fd' : '#64748b'}
+                  fill={isWallSelected ? '#c4b5fd' : '#64748b'}
                 />
                 <circle
                   cx={wall.end.x}
                   cy={wall.end.y}
                   r={4.5 / scale}
-                  fill={isSelected ? '#c4b5fd' : '#64748b'}
+                  fill={isWallSelected ? '#c4b5fd' : '#64748b'}
                 />
 
                 {/* 벽 길이(mm) 치수 라벨 */}
@@ -640,8 +871,8 @@ export const Canvas2D: React.FC = () => {
                     width={56 / scale}
                     height={17 / scale}
                     rx={4 / scale}
-                    fill={isSelected ? 'rgba(109, 40, 217, 0.92)' : 'rgba(15, 23, 42, 0.85)'}
-                    stroke={isSelected ? '#c4b5fd' : '#334155'}
+                    fill={isWallSelected ? 'rgba(109, 40, 217, 0.92)' : 'rgba(15, 23, 42, 0.85)'}
+                    stroke={isWallSelected ? '#c4b5fd' : '#334155'}
                     strokeWidth={1 / scale}
                   />
                   <text
@@ -659,6 +890,47 @@ export const Canvas2D: React.FC = () => {
               </g>
             );
           })}
+
+          {/* ★ 문/창문 드래그 배치 실시간 미리보기 */}
+          {dragPreview && (
+            <g style={{ pointerEvents: 'none' }}>
+              <line
+                x1={dragPreview.x1}
+                y1={dragPreview.y1}
+                x2={dragPreview.x2}
+                y2={dragPreview.y2}
+                stroke={activeTool === 'door' ? '#34d399' : '#38bdf8'}
+                strokeWidth={Math.max(dragPreview.wall.thicknessMm + 80, 240)}
+                strokeOpacity={0.85}
+                strokeLinecap="round"
+              />
+              <circle cx={dragPreview.x1} cy={dragPreview.y1} r={7 / scale} fill="#ffffff" />
+              <circle cx={dragPreview.x2} cy={dragPreview.y2} r={7 / scale} fill="#ffffff" />
+              <g transform={`translate(${dragPreview.midX}, ${dragPreview.midY - 24 / scale})`}>
+                <rect
+                  x={-48 / scale}
+                  y={-11 / scale}
+                  width={96 / scale}
+                  height={22 / scale}
+                  rx={6 / scale}
+                  fill={activeTool === 'door' ? '#065f46' : '#075985'}
+                  stroke="#ffffff"
+                  strokeWidth={1.2 / scale}
+                />
+                <text
+                  x={0}
+                  y={4 / scale}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize={11.5 / scale}
+                  fontWeight="700"
+                  fontFamily="monospace"
+                >
+                  폭 {Math.max(400, Math.round(dragPreview.widthMm / 50) * 50)}mm
+                </text>
+              </g>
+            </g>
+          )}
 
           {/* 벽 그리기 미리보기 */}
           {activeTool === 'wall' && wallStart && cursorMm && (
@@ -719,12 +991,7 @@ export const Canvas2D: React.FC = () => {
           {/* 축척 보정 기준선 미리보기 */}
           {activeTool === 'calibrate' && calibPoints.length > 0 && (
             <g style={{ pointerEvents: 'none' }}>
-              <circle
-                cx={calibPoints[0].x}
-                cy={calibPoints[0].y}
-                r={7 / scale}
-                fill="#f59e0b"
-              />
+              <circle cx={calibPoints[0].x} cy={calibPoints[0].y} r={7 / scale} fill="#f59e0b" />
               {(calibPoints[1] ?? cursorMm) && (
                 <>
                   <line
@@ -748,7 +1015,7 @@ export const Canvas2D: React.FC = () => {
           )}
 
           {/* 스냅 커서 점 */}
-          {cursorMm && activeTool !== 'select' && (
+          {cursorMm && activeTool !== 'select' && !openingDrag && (
             <circle
               cx={cursorMm.x}
               cy={cursorMm.y}

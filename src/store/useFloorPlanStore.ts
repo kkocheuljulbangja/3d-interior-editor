@@ -1,15 +1,19 @@
 import { create } from 'zustand';
 import type {
   AiAnalysisState,
+  DoorStyle,
   EditorTool,
   FloorPlanProject,
   Opening,
+  OpeningStyle,
   OpeningType,
   Point2D,
   SelectionTarget,
   UnderlayState,
   Wall,
+  WindowStyle,
 } from '../types/floorplan';
+import { getPresetForOpening } from '../data/openingCatalog';
 import {
   EMPTY_PROJECT,
   SAMPLE_PROJECT,
@@ -20,6 +24,8 @@ import { createId, resizeWallEnd } from '../utils/geometry';
 interface FloorPlanStore {
   project: FloorPlanProject;
   activeTool: EditorTool;
+  selectedDoorStyle: DoorStyle;
+  selectedWindowStyle: WindowStyle;
   orthoSnap: boolean;
   gridSnapMm: number;
   selection: SelectionTarget;
@@ -38,9 +44,12 @@ interface FloorPlanStore {
 
   // 도구 및 옵션
   setActiveTool: (tool: EditorTool) => void;
+  setSelectedDoorStyle: (style: DoorStyle) => void;
+  setSelectedWindowStyle: (style: WindowStyle) => void;
   toggleOrthoSnap: () => void;
   setGridSnapMm: (mm: number) => void;
   setSelection: (target: SelectionTarget) => void;
+  deleteSelected: () => void;
 
   // 프로젝트 메타
   setProjectName: (name: string) => void;
@@ -64,7 +73,12 @@ interface FloorPlanStore {
   deleteWall: (wallId: string) => void;
 
   // 개구부(문/창문) CRUD
-  addOpening: (wallId: string, type: OpeningType, offsetMm: number) => string;
+  addOpening: (
+    wallId: string,
+    type: OpeningType,
+    offsetMm: number,
+    options?: { style?: OpeningStyle; widthMm?: number }
+  ) => string;
   updateOpening: (wallId: string, openingId: string, patch: Partial<Omit<Opening, 'id'>>) => void;
   deleteOpening: (wallId: string, openingId: string) => void;
 
@@ -80,6 +94,8 @@ const cloneProject = (p: FloorPlanProject): FloorPlanProject =>
 export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   project: cloneProject(SAMPLE_PROJECT),
   activeTool: 'select',
+  selectedDoorStyle: 'hinged_door',
+  selectedWindowStyle: 'standard_window',
   orthoSnap: true,
   gridSnapMm: 50,
   selection: null,
@@ -228,9 +244,24 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     })),
 
   setActiveTool: (tool) => set({ activeTool: tool }),
+  setSelectedDoorStyle: (style) => set({ selectedDoorStyle: style }),
+  setSelectedWindowStyle: (style) => set({ selectedWindowStyle: style }),
   toggleOrthoSnap: () => set((s) => ({ orthoSnap: !s.orthoSnap })),
   setGridSnapMm: (mm) => set({ gridSnapMm: mm }),
   setSelection: (target) => set({ selection: target }),
+
+  deleteSelected: () => {
+    const state = get();
+    const sel = state.selection;
+    if (!sel) return;
+    if (sel.type === 'opening') {
+      state.deleteOpening(sel.wallId, sel.openingId);
+    } else if (sel.type === 'wall') {
+      state.deleteWall(sel.id);
+    } else if (sel.type === 'room') {
+      state.deleteRoom(sel.id);
+    }
+  },
 
   setProjectName: (name) =>
     set((s) => ({
@@ -416,18 +447,24 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
             : s.selection,
     })),
 
-  addOpening: (wallId, type, offsetMm) => {
+  addOpening: (wallId, type, offsetMm, options) => {
     const id = createId('op');
-    const defaults: Record<OpeningType, Omit<Opening, 'id' | 'type' | 'offsetMm'>> = {
-      door: { widthMm: 900, heightMm: 2100, sillHeightMm: 0, swingDirection: 'in-left' },
-      window: { widthMm: 1500, heightMm: 1200, sillHeightMm: 900 },
-      sliding_door: { widthMm: 1800, heightMm: 2150, sillHeightMm: 0 },
-    };
+    const preset = getPresetForOpening(type, options?.style);
+    const widthMm =
+      options?.widthMm && options.widthMm >= 350
+        ? Math.round(options.widthMm)
+        : preset.defaultWidthMm;
     const newOpening: Opening = {
       id,
-      type,
+      type: preset.baseType,
+      style: preset.style,
       offsetMm: Math.round(offsetMm),
-      ...defaults[type],
+      widthMm,
+      heightMm: preset.defaultHeightMm,
+      sillHeightMm: preset.defaultSillHeightMm,
+      ...(preset.style === 'hinged_door' || preset.style === 'entrance_door'
+        ? { swingDirection: 'in-left' as const }
+        : {}),
     };
     set((s) => ({
       history: [...s.history.slice(-19), cloneProject(s.project)],

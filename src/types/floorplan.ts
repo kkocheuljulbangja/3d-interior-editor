@@ -1,5 +1,20 @@
 export type OpeningType = 'door' | 'window' | 'sliding_door';
 
+export type DoorStyle =
+  | 'hinged_door'
+  | 'open_arch'
+  | 'entrance_door'
+  | 'sliding_door'
+  | 'pocket_door';
+
+export type WindowStyle =
+  | 'standard_window'
+  | 'full_window'
+  | 'small_window'
+  | 'balcony_window';
+
+export type OpeningStyle = DoorStyle | WindowStyle;
+
 export interface Point2D {
   x: number; // mm
   y: number; // mm
@@ -8,6 +23,8 @@ export interface Point2D {
 export interface Opening {
   id: string;
   type: OpeningType;
+  /** 세부 문/창문 종류 (일반 여닫이, 문틀만, 현관문, 슬라이딩, 포켓, 이중창, 통창, 환기창, 분합창) */
+  style?: OpeningStyle;
   /** 벽 시작점(start)으로부터 개구부 중심까지의 거리 (mm) */
   offsetMm: number;
   widthMm: number;

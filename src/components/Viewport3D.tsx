@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
-import type { Room, Wall } from '../types/floorplan';
+import { getPresetForOpening } from '../data/openingCatalog';
+import type { Opening, Room, Wall } from '../types/floorplan';
 
 const MM_TO_M = 0.001;
 
@@ -29,12 +30,280 @@ interface WallBoxSegment {
   h: number;
 }
 
+const OpeningMesh3D: React.FC<{
+  op: Opening;
+  wM: number;
+  hM: number;
+  cx: number;
+  cy: number;
+  thicknessM: number;
+  selected: boolean;
+  onSelect: () => void;
+}> = ({ op, wM, hM, cx, cy, thicknessM, selected, onSelect }) => {
+  const preset = getPresetForOpening(op.type, op.style);
+  const frameThick = 0.045;
+  const frameColor = selected
+    ? '#f472b6'
+    : preset.style === 'entrance_door'
+      ? '#334155'
+      : preset.style === 'sliding_door'
+        ? '#475569'
+        : preset.category === 'window'
+          ? '#f8fafc'
+          : '#d6c5b3';
+
+  const handleClick = (e: { stopPropagation: () => void }) => {
+    e.stopPropagation();
+    onSelect();
+  };
+
+  // === 창문 4종 ===
+  if (preset.category === 'window') {
+    const mullionCount =
+      preset.style === 'full_window'
+        ? Math.max(2, Math.round(wM / 1.1))
+        : preset.style === 'small_window'
+          ? 0
+          : 1;
+
+    return (
+      <group position={[cx, cy, 0]} onClick={handleClick}>
+        {/* 반투명 유리 */}
+        <mesh>
+          <boxGeometry args={[Math.max(0.05, wM - frameThick), Math.max(0.05, hM - frameThick), 0.025]} />
+          <meshStandardMaterial
+            color={
+              selected
+                ? '#f9a8d4'
+                : preset.style === 'small_window'
+                  ? '#cffafe'
+                  : preset.style === 'balcony_window'
+                    ? '#bae6fd'
+                    : '#93c5fd'
+            }
+            transparent
+            opacity={preset.style === 'small_window' ? 0.55 : 0.32}
+            roughness={0.15}
+          />
+        </mesh>
+
+        {/* 상/하/좌/우 창틀 */}
+        <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
+          <boxGeometry args={[wM, frameThick, thicknessM * 0.78]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+        <mesh position={[0, -hM / 2 + frameThick / 2, 0]}>
+          <boxGeometry args={[wM, frameThick, thicknessM * 0.78]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+        <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM * 0.78]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+        <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM * 0.78]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+
+        {/* 세로 창살(분할 바) */}
+        {Array.from({ length: mullionCount }).map((_, idx) => {
+          const frac = (idx + 1) / (mullionCount + 1);
+          const mx = -wM / 2 + frac * wM;
+          return (
+            <mesh key={idx} position={[mx, 0, 0]}>
+              <boxGeometry args={[0.035, hM - frameThick, thicknessM * 0.55]} />
+              <meshStandardMaterial color={frameColor} roughness={0.45} />
+            </mesh>
+          );
+        })}
+      </group>
+    );
+  }
+
+  // === 문 5종 ===
+  // 1) 문틀만 (오픈 게이트)
+  if (preset.style === 'open_arch') {
+    return (
+      <group position={[cx, cy, 0]} onClick={handleClick}>
+        <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
+          <boxGeometry args={[wM, frameThick, thicknessM + 0.03]} />
+          <meshStandardMaterial color={frameColor} roughness={0.6} />
+        </mesh>
+        <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.03]} />
+          <meshStandardMaterial color={frameColor} roughness={0.6} />
+        </mesh>
+        <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.03]} />
+          <meshStandardMaterial color={frameColor} roughness={0.6} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // 2) 현관문 (두꺼운 다크 방화문 + 디지털 도어락)
+  if (preset.style === 'entrance_door') {
+    return (
+      <group position={[cx, cy, 0]} onClick={handleClick}>
+        {/* 외곽 철제 프레임 */}
+        <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
+          <boxGeometry args={[wM, frameThick, thicknessM + 0.03]} />
+          <meshStandardMaterial color={frameColor} roughness={0.4} />
+        </mesh>
+        <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.03]} />
+          <meshStandardMaterial color={frameColor} roughness={0.4} />
+        </mesh>
+        <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.03]} />
+          <meshStandardMaterial color={frameColor} roughness={0.4} />
+        </mesh>
+        {/* 두꺼운 현관문짝 */}
+        <mesh position={[0, 0, 0]}>
+          <boxGeometry args={[wM - frameThick * 2, hM - frameThick, 0.07]} />
+          <meshStandardMaterial
+            color={selected ? '#f472b6' : '#3b4252'}
+            roughness={0.5}
+            metalness={0.25}
+          />
+        </mesh>
+        {/* 디지털 도어락/손잡이 */}
+        <mesh position={[wM * 0.34, -0.05, 0.055]}>
+          <boxGeometry args={[0.07, 0.26, 0.04]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.6} roughness={0.3} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // 3) 슬라이딩 도어 (노출형 2짝 연동 중문)
+  if (preset.style === 'sliding_door') {
+    const panelW = (wM - frameThick * 2) * 0.54;
+    return (
+      <group position={[cx, cy, 0]} onClick={handleClick}>
+        {/* 상단 레일 & 양측 프레임 */}
+        <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
+          <boxGeometry args={[wM, frameThick * 1.2, thicknessM + 0.02]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+        <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+        <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
+          <meshStandardMaterial color={frameColor} roughness={0.45} />
+        </mesh>
+        {/* 좌측 슬라이딩 패널 (유리) */}
+        <mesh position={[-wM * 0.21, -frameThick / 2, 0.03]}>
+          <boxGeometry args={[panelW, hM - frameThick, 0.035]} />
+          <meshStandardMaterial
+            color={selected ? '#f472b6' : '#cbd5e1'}
+            transparent
+            opacity={0.55}
+            roughness={0.2}
+          />
+        </mesh>
+        {/* 우측 슬라이딩 패널 (살짝 어긋난 이중 레일) */}
+        <mesh position={[wM * 0.21, -frameThick / 2, -0.03]}>
+          <boxGeometry args={[panelW, hM - frameThick, 0.035]} />
+          <meshStandardMaterial
+            color={selected ? '#f472b6' : '#94a3b8'}
+            transparent
+            opacity={0.55}
+            roughness={0.2}
+          />
+        </mesh>
+      </group>
+    );
+  }
+
+  // 4) 포켓 미닫이 (벽 속으로 반쯤 들어가 있는 도어)
+  if (preset.style === 'pocket_door') {
+    const leafW = (wM - frameThick * 2) * 0.55;
+    return (
+      <group position={[cx, cy, 0]} onClick={handleClick}>
+        {/* 상단 포켓 레일 & 프레임 */}
+        <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
+          <boxGeometry args={[wM, frameThick, thicknessM + 0.02]} />
+          <meshStandardMaterial color={frameColor} roughness={0.55} />
+        </mesh>
+        <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
+          <meshStandardMaterial color={frameColor} roughness={0.55} />
+        </mesh>
+        <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
+          <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
+          <meshStandardMaterial color={frameColor} roughness={0.55} />
+        </mesh>
+        {/* 벽 속에서 반쯤 나와 있는 문짝 */}
+        <mesh position={[-wM / 2 + frameThick + leafW / 2, -frameThick / 2, 0]}>
+          <boxGeometry args={[leafW, hM - frameThick, 0.04]} />
+          <meshStandardMaterial
+            color={selected ? '#f472b6' : '#e5d5c0'}
+            roughness={0.65}
+          />
+        </mesh>
+        {/* 매립 손잡이 */}
+        <mesh position={[-wM / 2 + frameThick + leafW - 0.06, -0.05, 0.025]}>
+          <boxGeometry args={[0.03, 0.14, 0.015]} />
+          <meshStandardMaterial color="#64748b" metalness={0.5} roughness={0.3} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // 5) 기본: 일반 여닫이문 (살짝 열린 문짝 + 손잡이)
+  const leafW = Math.max(0.2, wM - frameThick * 2);
+  return (
+    <group position={[cx, cy, 0]} onClick={handleClick}>
+      {/* 문틀 */}
+      <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
+        <boxGeometry args={[wM, frameThick, thicknessM + 0.02]} />
+        <meshStandardMaterial color={frameColor} roughness={0.6} />
+      </mesh>
+      <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
+        <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
+        <meshStandardMaterial color={frameColor} roughness={0.6} />
+      </mesh>
+      <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
+        <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
+        <meshStandardMaterial color={frameColor} roughness={0.6} />
+      </mesh>
+      {/* 경첩 기준으로 약 32도 살짝 열린 문짝 */}
+      <group position={[-wM / 2 + frameThick, -frameThick / 2, 0]} rotation={[0, 0.56, 0]}>
+        <mesh position={[leafW / 2, 0, 0]}>
+          <boxGeometry args={[leafW, hM - frameThick, 0.04]} />
+          <meshStandardMaterial
+            color={selected ? '#f472b6' : '#ede4d8'}
+            roughness={0.65}
+          />
+        </mesh>
+        {/* 도어 손잡이 */}
+        <mesh position={[leafW - 0.08, -0.05, 0.035]}>
+          <boxGeometry args={[0.1, 0.03, 0.05]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.25} />
+        </mesh>
+      </group>
+    </group>
+  );
+};
+
 const WallMesh3D: React.FC<{
   wall: Wall;
   ceilingHeightMm: number;
-  selected: boolean;
-  onSelect: () => void;
-}> = ({ wall, ceilingHeightMm, selected, onSelect }) => {
+  selectedWall: boolean;
+  selectedOpeningId: string | null;
+  onSelectWall: () => void;
+  onSelectOpening: (openingId: string) => void;
+}> = ({
+  wall,
+  ceilingHeightMm,
+  selectedWall,
+  selectedOpeningId,
+  onSelectWall,
+  onSelectOpening,
+}) => {
   const { lengthM, thicknessM, heightM, midX, midZ, angleY, segments, openingsData } =
     useMemo(() => {
       const dx = (wall.end.x - wall.start.x) * MM_TO_M;
@@ -43,7 +312,6 @@ const WallMesh3D: React.FC<{
       const thick = Math.max(0.05, wall.thicknessMm * MM_TO_M);
       const h = ceilingHeightMm * MM_TO_M;
 
-      // 개구부를 벽 시작점 기준 위치 순으로 정렬해 실제 구멍이 뚫린 벽 조각으로 분할
       const sorted = [...wall.openings]
         .map((op) => {
           const halfW = (op.widthMm * MM_TO_M) / 2;
@@ -61,7 +329,6 @@ const WallMesh3D: React.FC<{
       let cursor = 0;
 
       sorted.forEach((item, idx) => {
-        // 개구부 왼쪽 기둥 벽
         if (item.start > cursor + 0.01) {
           const w = item.start - cursor;
           segs.push({
@@ -75,7 +342,6 @@ const WallMesh3D: React.FC<{
         const opW = item.end - item.start;
         const opCenterX = (item.start + item.end) / 2 - len / 2;
 
-        // 개구부 아래쪽 벽 (창문 하단 벽)
         if (item.sill > 0.02) {
           segs.push({
             key: `sill_${idx}`,
@@ -85,7 +351,6 @@ const WallMesh3D: React.FC<{
             h: item.sill,
           });
         }
-        // 개구부 위쪽 벽 (인방/헤더)
         if (h - item.top > 0.02) {
           const headH = h - item.top;
           segs.push({
@@ -99,7 +364,6 @@ const WallMesh3D: React.FC<{
         cursor = Math.max(cursor, item.end);
       });
 
-      // 마지막 남은 우측 벽
       if (len - cursor > 0.01) {
         const w = len - cursor;
         segs.push({
@@ -123,18 +387,17 @@ const WallMesh3D: React.FC<{
       };
     }, [wall, ceilingHeightMm]);
 
-  const wallColor = selected ? '#c4b5fd' : WALL_COLORS[wall.materialId] ?? '#f4f0e8';
+  const wallColor = selectedWall ? '#c4b5fd' : WALL_COLORS[wall.materialId] ?? '#f4f0e8';
 
   return (
     <group position={[midX, 0, midZ]} rotation={[0, angleY, 0]}>
-      {/* 구멍이 실제로 뚫린 분할 벽체 */}
       {segments.map((seg) => (
         <mesh
           key={seg.key}
           position={[seg.x, seg.y, 0]}
           onClick={(e) => {
             e.stopPropagation();
-            onSelect();
+            onSelectWall();
           }}
         >
           <boxGeometry args={[seg.w, seg.h, thicknessM]} />
@@ -142,69 +405,27 @@ const WallMesh3D: React.FC<{
         </mesh>
       ))}
 
-      {/* 창문 유리 & 프레임 / 문틀 표현 */}
       {openingsData.map(({ op, start, end, sill, top }) => {
         const wM = end - start;
         const hM = top - sill;
         const cx = (start + end) / 2 - lengthM / 2;
         const cy = sill + hM / 2;
-        const frameThick = 0.04;
-
-        if (op.type === 'window' || op.type === 'sliding_door') {
-          return (
-            <group key={op.id} position={[cx, cy, 0]}>
-              {/* 반투명 유리 */}
-              <mesh>
-                <boxGeometry args={[wM - frameThick, hM - frameThick, 0.025]} />
-                <meshStandardMaterial
-                  color={op.type === 'window' ? '#93c5fd' : '#bae6fd'}
-                  transparent
-                  opacity={0.32}
-                  roughness={0.15}
-                />
-              </mesh>
-              {/* 상/하/좌/우 창틀 프레임 */}
-              <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
-                <boxGeometry args={[wM, frameThick, thicknessM * 0.7]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.5} />
-              </mesh>
-              <mesh position={[0, -hM / 2 + frameThick / 2, 0]}>
-                <boxGeometry args={[wM, frameThick, thicknessM * 0.7]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.5} />
-              </mesh>
-              <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
-                <boxGeometry args={[frameThick, hM, thicknessM * 0.7]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.5} />
-              </mesh>
-              <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
-                <boxGeometry args={[frameThick, hM, thicknessM * 0.7]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.5} />
-              </mesh>
-            </group>
-          );
-        }
-
-        // 방문: 깔끔한 문틀(좌/우/상단)만 세워 내부가 시원하게 보이도록 처리
         return (
-          <group key={op.id} position={[cx, cy, 0]}>
-            <mesh position={[0, hM / 2 - frameThick / 2, 0]}>
-              <boxGeometry args={[wM, frameThick, thicknessM + 0.02]} />
-              <meshStandardMaterial color="#d6c5b3" roughness={0.6} />
-            </mesh>
-            <mesh position={[-wM / 2 + frameThick / 2, 0, 0]}>
-              <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
-              <meshStandardMaterial color="#d6c5b3" roughness={0.6} />
-            </mesh>
-            <mesh position={[wM / 2 - frameThick / 2, 0, 0]}>
-              <boxGeometry args={[frameThick, hM, thicknessM + 0.02]} />
-              <meshStandardMaterial color="#d6c5b3" roughness={0.6} />
-            </mesh>
-          </group>
+          <OpeningMesh3D
+            key={op.id}
+            op={op}
+            wM={wM}
+            hM={hM}
+            cx={cx}
+            cy={cy}
+            thicknessM={thicknessM}
+            selected={selectedOpeningId === op.id}
+            onSelect={() => onSelectOpening(op.id)}
+          />
         );
       })}
 
-      {/* 선택 시 바닥 가이드 라인 */}
-      {selected && (
+      {selectedWall && (
         <mesh position={[0, heightM + 0.02, 0]}>
           <boxGeometry args={[lengthM, 0.03, thicknessM + 0.02]} />
           <meshBasicMaterial color="#a78bfa" />
@@ -282,7 +503,7 @@ export const Viewport3D: React.FC = () => {
           실시간 3D 모델하우스 (천장고 {project.meta.ceilingHeightMm}mm)
         </span>
         <span className="px-2 py-1 rounded-md bg-slate-900/75 border border-slate-800 text-[11px] text-slate-400">
-          좌클릭 회전 · 휠 확대 · 우클릭 이동
+          벽·문·창문 클릭 선택 · Delete 삭제
         </span>
       </div>
 
@@ -326,11 +547,16 @@ export const Viewport3D: React.FC = () => {
             key={wall.id}
             wall={wall}
             ceilingHeightMm={project.meta.ceilingHeightMm}
-            selected={
-              (selection?.type === 'wall' && selection.id === wall.id) ||
-              (selection?.type === 'opening' && selection.wallId === wall.id)
+            selectedWall={selection?.type === 'wall' && selection.id === wall.id}
+            selectedOpeningId={
+              selection?.type === 'opening' && selection.wallId === wall.id
+                ? selection.openingId
+                : null
             }
-            onSelect={() => setSelection({ type: 'wall', id: wall.id })}
+            onSelectWall={() => setSelection({ type: 'wall', id: wall.id })}
+            onSelectOpening={(openingId) =>
+              setSelection({ type: 'opening', wallId: wall.id, openingId })
+            }
           />
         ))}
 

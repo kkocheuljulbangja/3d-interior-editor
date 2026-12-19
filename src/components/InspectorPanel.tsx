@@ -2,13 +2,8 @@ import React from 'react';
 import { Eye, EyeOff, Trash2, Plus, Wand2, AlertCircle, CheckCircle2, HelpCircle } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { polygonAreaSqm, wallAngleDeg, wallLengthMm } from '../utils/geometry';
-import type { OpeningType } from '../types/floorplan';
-
-const OPENING_LABELS: Record<OpeningType, string> = {
-  door: '방문',
-  window: '창문',
-  sliding_door: '미닫이문',
-};
+import { ALL_OPENING_PRESETS, getPresetForOpening } from '../data/openingCatalog';
+import type { OpeningStyle } from '../types/floorplan';
 
 export const InspectorPanel: React.FC = () => {
   const {
@@ -281,6 +276,7 @@ export const InspectorPanel: React.FC = () => {
 
               {selectedWall.openings.map((op) => {
                 const isOpSel = selectedOpening?.id === op.id;
+                const preset = getPresetForOpening(op.type, op.style);
                 return (
                   <div
                     key={op.id}
@@ -293,19 +289,39 @@ export const InspectorPanel: React.FC = () => {
                         : 'bg-slate-900/50 border-slate-800 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-200">
-                        {OPENING_LABELS[op.type]}
-                      </span>
+                    <div className="flex items-center justify-between gap-1">
+                      <select
+                        value={preset.style}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          const nextStyle = e.target.value as OpeningStyle;
+                          const nextPreset = ALL_OPENING_PRESETS.find((p) => p.style === nextStyle);
+                          if (!nextPreset) return;
+                          updateOpening(selectedWall.id, op.id, {
+                            type: nextPreset.baseType,
+                            style: nextPreset.style,
+                            heightMm: nextPreset.defaultHeightMm,
+                            sillHeightMm: nextPreset.defaultSillHeightMm,
+                          });
+                        }}
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-100 focus:border-violet-400 focus:outline-none"
+                      >
+                        {ALL_OPENING_PRESETS.map((p) => (
+                          <option key={p.style} value={p.style}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           deleteOpening(selectedWall.id, op.id);
                         }}
-                        className="text-rose-400 hover:text-rose-300"
+                        title="이 문/창문 삭제"
+                        className="p-1 rounded hover:bg-rose-900/50 text-rose-400 hover:text-rose-200"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
