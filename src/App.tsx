@@ -5,6 +5,7 @@ import { FurnitureSidebar } from './components/FurnitureSidebar';
 import { Canvas2D } from './components/Canvas2D';
 import { Viewport3D } from './components/Viewport3D';
 import { InspectorPanel } from './components/InspectorPanel';
+import { RenderStudioModal } from './components/RenderStudioModal';
 import { useFloorPlanStore } from './store/useFloorPlanStore';
 
 export const App: React.FC = () => {
@@ -109,6 +110,8 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+      {/* 4단계: AI 사진급 실사 렌더링 & 전후 비교 스튜디오 모달 */}
+      <RenderStudioModal />
     </div>
   );
 };

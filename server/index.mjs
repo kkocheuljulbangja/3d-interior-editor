@@ -5,21 +5,53 @@ const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview').trim();
 const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'HIGH').trim().toUpperCase();
+const IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').trim();
+const DAILY_RENDER_LIMIT = Math.max(1, Number(process.env.DAILY_RENDER_LIMIT || 30));
+const ACCESS_PIN = (process.env.ACCESS_PIN || '').trim();
+
 const FALLBACK_MODELS = [
   'gemini-3.1-pro-preview',
   'gemini-pro-latest',
   'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
 ];
+const IMAGE_FALLBACK_MODELS = [
+  'gemini-3.1-flash-image',
+  'gemini-3-pro-image',
+  'gemini-3.1-flash-image-preview',
+];
+
+// 일일 실사 렌더링 횟수 추적 (날짜 바뀌면 자동 리셋)
+let renderQuotaState = {
+  dateKey: new Date().toISOString().slice(0, 10),
+  used: 0,
+};
+
+function getRenderQuota() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (renderQuotaState.dateKey !== today) {
+    renderQuotaState = { dateKey: today, used: 0 };
+  }
+  return {
+    limit: DAILY_RENDER_LIMIT,
+    used: renderQuotaState.used,
+    remaining: Math.max(0, DAILY_RENDER_LIMIT - renderQuotaState.used),
+  };
+}
 
 app.use(express.json({ limit: '25mb' }));
 
 app.get('/api/health', (_req, res) => {
+  const quota = getRenderQuota();
   res.json({
     ok: true,
     hasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
     model: DEFAULT_MODEL,
+    imageModel: IMAGE_MODEL,
     thinkingLevel: THINKING_LEVEL,
+    dailyRenderLimit: quota.limit,
+    dailyRenderRemaining: quota.remaining,
+    pinRequired: Boolean(ACCESS_PIN),
   });
 });
 
@@ -441,6 +473,158 @@ app.post('/api/analyze-floorplan', async (req, res) => {
     return res.status(500).json({
       error: 'SERVER_ERROR',
       message: '도면 분석 중 서버 오류가 발생했어.',
+    });
+  }
+});
+
+app.post('/api/render-photoreal', async (req, res) => {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(400).json({
+        error: 'MISSING_API_KEY',
+        message: 'Gemini API 키가 설정되지 않았어. .env 파일에 GEMINI_API_KEY를 입력해 줘.',
+      });
+    }
+
+    if (ACCESS_PIN) {
+      const providedPin = String(req.headers['x-access-pin'] || req.body?.pin || '').trim();
+      if (providedPin !== ACCESS_PIN) {
+        return res.status(401).json({
+          error: 'INVALID_PIN',
+          message: '접속 PIN 번호가 올바르지 않아. PIN을 확인해 줘.',
+        });
+      }
+    }
+
+    const quota = getRenderQuota();
+    if (quota.remaining <= 0) {
+      return res.status(429).json({
+        error: 'DAILY_LIMIT_EXCEEDED',
+        message: `오늘의 AI 실사 렌더링 횟수(${quota.limit}회)를 모두 사용했어. 내일 다시 초기화돼!`,
+      });
+    }
+
+    const {
+      snapshotBase64,
+      styleMemo,
+      wallSummary,
+      floorSummary,
+      lightingLabel,
+      ceilingHeightMm,
+      roomName,
+      furnitureSummary,
+    } = req.body || {};
+
+    if (!snapshotBase64) {
+      return res.status(400).json({
+        error: 'MISSING_SNAPSHOT',
+        message: '3D 화면 스냅샷이 비어 있어. 다시 시도해 줘.',
+      });
+    }
+
+    const cleanBase64 = snapshotBase64.includes(',')
+      ? snapshotBase64.split(',')[1]
+      : snapshotBase64;
+
+    const renderPrompt = `You are a world-class Korean architectural interior visualization photographer.
+Transform the attached 3D model-house viewport screenshot into a breathtaking, ultra-photorealistic interior photograph.
+
+[CRITICAL STRUCTURAL PRESERVATION RULES]
+1. STRICTLY preserve the EXACT camera angle, perspective, room proportions, wall positions (including any slanted walls), window/door placements, and furniture positions/orientations shown in the 3D screenshot.
+2. Do NOT move, remove, or invent major walls, windows, or furniture that contradict the 3D layout.
+3. Replace the simple 3D geometric blocks with realistic, high-end Korean apartment interior finishes, realistic materials, subtle baseboard molding, clean window frames with realistic outdoor daylight, natural soft shadows, and realistic global illumination.
+4. Remove any 3D grid lines, wireframe selection boxes, or dark viewport background — turn the scene into a cohesive, real photographed room.
+
+[SELECTED FINISHES & CONDITIONS]
+- Target space: ${roomName || '한국 아파트 실내'}
+- Ceiling height: ${ceilingHeightMm || 2300}mm
+- Wall finish: ${wallSummary || '웜화이트 실크벽지'}
+- Floor finish: ${floorSummary || '내추럴 강마루 / 베이지 포세린 타일'}
+- Lighting mood: ${lightingLabel || '주백색 (4200K 자연광)'}
+- Placed furniture: ${furnitureSummary || '3D 화면에 배치된 가구 구성 유지'}
+- User style memo: ${styleMemo || '깔끔하고 따뜻한 한국 신축 아파트 모던 미니멀 인테리어, 매립 LED 조명과 은은한 자연채광'}
+
+Output a single high-resolution photorealistic interior photograph.`;
+
+    const modelsToTry = [
+      IMAGE_MODEL,
+      ...IMAGE_FALLBACK_MODELS.filter((m) => m !== IMAGE_MODEL),
+    ];
+
+    let response = null;
+    let usedModel = IMAGE_MODEL;
+    let lastErrText = '';
+
+    for (const modelName of modelsToTry) {
+      usedModel = modelName;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: renderPrompt },
+                {
+                  inlineData: {
+                    mimeType: 'image/png',
+                    data: cleanBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ['IMAGE', 'TEXT'],
+          },
+        }),
+      });
+
+      if (response.ok) break;
+      lastErrText = await response.text();
+      if (response.status !== 404) break;
+    }
+
+    if (!response || !response.ok) {
+      return res.status(502).json({
+        error: 'IMAGE_API_ERROR',
+        message: `AI 실사 렌더링 호출에 실패했어 (HTTP ${response?.status ?? 500}, 모델: ${usedModel}).`,
+        details: lastErrText.slice(0, 400),
+      });
+    }
+
+    const data = await response.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const imagePart = parts.find((p) => p?.inlineData?.data);
+    if (!imagePart) {
+      return res.status(502).json({
+        error: 'NO_IMAGE_RETURNED',
+        message: 'AI가 이미지를 생성하지 못했어. 스타일 메모를 살짝 바꿔서 다시 시도해 줘.',
+      });
+    }
+
+    renderQuotaState.used += 1;
+    const updatedQuota = getRenderQuota();
+    const outMime = imagePart.inlineData.mimeType || 'image/png';
+    const renderedDataUrl = `data:${outMime};base64,${imagePart.inlineData.data}`;
+
+    return res.json({
+      renderedDataUrl,
+      usedModel,
+      dailyRenderLimit: updatedQuota.limit,
+      dailyRenderRemaining: updatedQuota.remaining,
+    });
+  } catch (err) {
+    console.error('[render-photoreal error]', err);
+    return res.status(500).json({
+      error: 'SERVER_ERROR',
+      message: 'AI 실사 렌더링 중 서버 오류가 발생했어.',
     });
   }
 });

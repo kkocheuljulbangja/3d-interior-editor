@@ -11,6 +11,7 @@ import type {
   OpeningStyle,
   OpeningType,
   Point2D,
+  RenderHistoryItem,
   SelectionTarget,
   UnderlayState,
   Wall,
@@ -138,6 +139,18 @@ interface FloorPlanStore {
   deleteFurniture: (id: string) => void;
   saveLayoutSlot: (slot: LayoutSlotKey) => void;
   loadLayoutSlot: (slot: LayoutSlotKey) => void;
+
+  // 4단계: AI 실사 재렌더링 & 전후 비교 갤러리
+  renderStudioOpen: boolean;
+  pendingSnapshotUrl: string | null;
+  isRenderingPhotoreal: boolean;
+  renderError: string | null;
+  renderHistory: RenderHistoryItem[];
+  activeRenderId: string | null;
+  openRenderStudio: (snapshotUrl: string) => void;
+  closeRenderStudio: () => void;
+  setActiveRenderId: (id: string | null) => void;
+  runPhotorealRender: (styleMemo: string, pin?: string) => Promise<void>;
 }
 
 const cloneProject = (p: FloorPlanProject): FloorPlanProject =>
@@ -161,6 +174,12 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   cameraRequest: null,
   layoutSlots: { A: null, B: null, C: null },
   activeSlot: null,
+  renderStudioOpen: false,
+  pendingSnapshotUrl: null,
+  isRenderingPhotoreal: false,
+  renderError: null,
+  renderHistory: [],
+  activeRenderId: null,
   ai: {
     isAnalyzing: false,
     summary: null,
@@ -169,6 +188,9 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     questions: [],
     serverHasApiKey: null,
     serverReachable: null,
+    dailyRenderLimit: 30,
+    dailyRenderRemaining: 30,
+    pinRequired: false,
     lastImage: null,
   },
 
@@ -182,6 +204,9 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
           ...s.ai,
           serverReachable: true,
           serverHasApiKey: Boolean(data.hasApiKey),
+          dailyRenderLimit: Number(data.dailyRenderLimit ?? 30),
+          dailyRenderRemaining: Number(data.dailyRenderRemaining ?? 30),
+          pinRequired: Boolean(data.pinRequired),
         },
       }));
     } catch {
@@ -908,4 +933,98 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         selection: null,
       };
     }),
+
+  openRenderStudio: (snapshotUrl) =>
+    set({
+      renderStudioOpen: true,
+      pendingSnapshotUrl: snapshotUrl,
+      renderError: null,
+    }),
+
+  closeRenderStudio: () => set({ renderStudioOpen: false }),
+
+  setActiveRenderId: (id) => set({ activeRenderId: id }),
+
+  runPhotorealRender: async (styleMemo, pin) => {
+    const state = get();
+    const snapshot = state.pendingSnapshotUrl;
+    if (!snapshot) return;
+
+    set({ isRenderingPhotoreal: true, renderError: null });
+
+    const wallMatIds = Array.from(new Set(state.project.walls.map((w) => w.materialId)));
+    const floorMatIds = Array.from(new Set(state.project.rooms.map((r) => r.floorMaterialId)));
+    const activeRoom =
+      state.activeRoomCameraId &&
+      state.project.rooms.find((r) => r.id === state.activeRoomCameraId);
+    const lightingLabelMap = {
+      daylight: '주광색 (6000K 밝은 백색광)',
+      neutral: '주백색 (4200K 자연광)',
+      warm: '전구색 (3000K 따뜻한 호텔 조명)',
+    };
+    const furnitureSummary =
+      state.project.furniture.length > 0
+        ? state.project.furniture.map((f) => `${f.name}(${f.material})`).join(', ')
+        : '현재 배치된 가구 없음 (빈 실내 공간)';
+
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (pin) headers['x-access-pin'] = pin;
+
+      const res = await fetch('/api/render-photoreal', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          snapshotBase64: snapshot,
+          styleMemo,
+          wallSummary: wallMatIds.join(', '),
+          floorSummary: floorMatIds.join(', '),
+          lightingLabel: lightingLabelMap[state.lightingPreset],
+          ceilingHeightMm: state.project.meta.ceilingHeightMm,
+          roomName: activeRoom ? activeRoom.name : state.project.meta.name,
+          furnitureSummary,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        set({
+          isRenderingPhotoreal: false,
+          renderError: data.message || 'AI 실사 렌더링에 실패했어.',
+        });
+        return;
+      }
+
+      const newItem: RenderHistoryItem = {
+        id: createId('ren'),
+        createdAt: new Date().toLocaleTimeString('ko-KR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        styleMemo: styleMemo || '모던 미니멀 인테리어',
+        lightingLabel: lightingLabelMap[state.lightingPreset],
+        originalSnapshotUrl: snapshot,
+        renderedImageUrl: data.renderedDataUrl,
+        usedModel: data.usedModel || 'gemini-3.1-flash-image',
+      };
+
+      set((s) => ({
+        isRenderingPhotoreal: false,
+        renderError: null,
+        renderHistory: [newItem, ...s.renderHistory],
+        activeRenderId: newItem.id,
+        ai: {
+          ...s.ai,
+          dailyRenderLimit: Number(data.dailyRenderLimit ?? s.ai.dailyRenderLimit),
+          dailyRenderRemaining: Number(data.dailyRenderRemaining ?? s.ai.dailyRenderRemaining),
+        },
+      }));
+    } catch {
+      set({
+        isRenderingPhotoreal: false,
+        renderError: 'AI 백엔드 서버(포트 3001)에 연결할 수 없어.',
+      });
+    }
+  },
 }));

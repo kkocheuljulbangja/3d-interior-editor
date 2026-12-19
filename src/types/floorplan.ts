@@ -145,10 +145,23 @@ export interface AiAnalysisState {
   questions: AiDimensionQuestion[];
   serverHasApiKey: boolean | null;
   serverReachable: boolean | null;
+  dailyRenderLimit: number;
+  dailyRenderRemaining: number;
+  pinRequired: boolean;
   lastImage: {
     dataUrl: string;
     mimeType: string;
     width: number;
     height: number;
   } | null;
+}
+
+export interface RenderHistoryItem {
+  id: string;
+  createdAt: string;
+  styleMemo: string;
+  lightingLabel: string;
+  originalSnapshotUrl: string;
+  renderedImageUrl: string;
+  usedModel: string;
 }

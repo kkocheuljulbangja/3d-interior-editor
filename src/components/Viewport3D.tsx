@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Compass, Eye, Layers } from 'lucide-react';
+import { Camera, Compass, Eye, Layers } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { getPresetForOpening } from '../data/openingCatalog';
 import {
@@ -533,7 +533,23 @@ export const Viewport3D: React.FC = () => {
     focusOverviewCamera,
     focusRoomCamera,
     setCameraMode,
+    openRenderStudio,
   } = useFloorPlanStore();
+
+  const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleCaptureSnapshot = () => {
+    // 선택 와이어프레임이 스냅샷에 찍히지 않도록 잠시 해제한 뒤 다음 프레임에 캡처
+    setSelection(null);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const canvas = canvasContainerRef.current?.querySelector('canvas');
+        if (!canvas) return;
+        const dataUrl = canvas.toDataURL('image/png');
+        openRenderStudio(dataUrl);
+      });
+    });
+  };
 
   const lightCfg = getLightingPreset(lightingPreset);
   const conflictingFurnitureIds = useMemo(
@@ -561,7 +577,7 @@ export const Viewport3D: React.FC = () => {
   }, [project.walls]);
 
   return (
-    <div className="relative w-full h-full bg-slate-900">
+    <div ref={canvasContainerRef} className="relative w-full h-full bg-slate-900">
       {/* 상단 3D 상태 배지 & 시점 모드 전환 */}
       <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="flex items-center gap-2">
@@ -608,6 +624,15 @@ export const Viewport3D: React.FC = () => {
           >
             <Layers className="w-3.5 h-3.5" /> {showCeiling ? '천장 켜짐' : '천장 숨김'}
           </button>
+
+          <button
+            type="button"
+            onClick={handleCaptureSnapshot}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white shadow-md border border-fuchsia-400/50 transition"
+            title="현재 3D 화면 구도 그대로 AI 사진급 실사 이미지로 변환!"
+          >
+            <Camera className="w-3.5 h-3.5" /> AI 실사 렌더링
+          </button>
         </div>
       </div>
 
@@ -639,6 +664,7 @@ export const Viewport3D: React.FC = () => {
       )}
 
       <Canvas
+        gl={{ preserveDrawingBuffer: true, antialias: true }}
         camera={{
           position: [center[0] + 2, 14, center[2] + 15],
           fov: 45,
