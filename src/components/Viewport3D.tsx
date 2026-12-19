@@ -485,15 +485,15 @@ const RoomFloorAndCeiling3D: React.FC<{
         </lineLoop>
       )}
 
-      {/* 천장 및 중앙 LED 다운라이트 (천장 켜기 모드 시) */}
+      {/* 천장 및 중앙 LED 다운라이트 (천장 켜기 모드 시: 방 위 정확한 위치 + 위에서 내려다볼 땐 투명하게 BackSide 적용) */}
       {showCeiling && (
         <group>
           <mesh
             geometry={geometry}
-            rotation={[Math.PI / 2, 0, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
             position={[0, ceilY - 0.005, 0]}
           >
-            <meshStandardMaterial color="#f8f7f4" roughness={0.9} side={THREE.DoubleSide} />
+            <meshStandardMaterial color="#f8f7f4" roughness={0.9} side={THREE.BackSide} />
           </mesh>
           <mesh position={[centerM[0], ceilY - 0.025, centerM[1]]}>
             <cylinderGeometry args={[0.16, 0.16, 0.02, 20]} />
