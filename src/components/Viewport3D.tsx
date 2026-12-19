@@ -505,15 +505,22 @@ const RoomFloorAndCeiling3D: React.FC<{
   );
 };
 
-/** 부드러운 카메라 이동 + 창 폭 변화 시 시야각(FOV) 자동 보정 */
+type MoveDir = 'forward' | 'backward' | 'left' | 'right';
+
+/** 부드러운 카메라 이동 + 창 폭 변화 시 시야각(FOV) 자동 보정 + WASD/방향키 평행 이동 */
 const CameraRig: React.FC<{
   defaultCenter: [number, number, number];
   controlsEnabled: boolean;
-}> = ({ defaultCenter, controlsEnabled }) => {
+  pressedDirsRef: React.MutableRefObject<Set<MoveDir>>;
+}> = ({ defaultCenter, controlsEnabled, pressedDirsRef }) => {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const { camera, size } = useThree();
   const cameraRequest = useFloorPlanStore((s) => s.cameraRequest);
   const cameraMode = useFloorPlanStore((s) => s.cameraMode);
+  const forwardVecRef = useRef(new THREE.Vector3());
+  const rightVecRef = useRef(new THREE.Vector3());
+  const moveDeltaRef = useRef(new THREE.Vector3());
+  const upVecRef = useRef(new THREE.Vector3(0, 1, 0));
 
   // 3D 창이 좁아질 때 모델이 좌우로 잘리지 않고 자연스럽게 작아지고, 넓어지면 커지도록 FOV 자동 보정
   useEffect(() => {
@@ -548,7 +555,39 @@ const CameraRig: React.FC<{
   }, [cameraRequest]);
 
   useFrame((_, delta) => {
-    if (!animRef.current.active || !controlsRef.current) return;
+    if (!controlsRef.current) return;
+
+    // 1. WASD / 방향키 / 화면 키패드 누름 시 현재 각도를 유지한 채 전후좌우 평행 이동
+    const dirs = pressedDirsRef.current;
+    if (dirs.size > 0) {
+      animRef.current.active = false;
+      const forward = forwardVecRef.current;
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
+      forward.normalize();
+
+      const right = rightVecRef.current.crossVectors(forward, upVecRef.current).normalize();
+      const move = moveDeltaRef.current.set(0, 0, 0);
+
+      if (dirs.has('forward')) move.add(forward);
+      if (dirs.has('backward')) move.sub(forward);
+      if (dirs.has('right')) move.add(right);
+      if (dirs.has('left')) move.sub(right);
+
+      if (move.lengthSq() > 0) {
+        move.normalize();
+        const speed = cameraMode === 'eye_level' ? 4.2 : 8.5; // m/s
+        move.multiplyScalar(speed * Math.min(delta, 0.05));
+        camera.position.add(move);
+        controlsRef.current.target.add(move);
+        controlsRef.current.update();
+      }
+      return;
+    }
+
+    // 2. 방별 원클릭 이동 애니메이션
+    if (!animRef.current.active) return;
     const t = Math.min(1, delta * 5.5);
     camera.position.lerp(animRef.current.pos, t);
     controlsRef.current.target.lerp(animRef.current.target, t);
@@ -606,6 +645,62 @@ export const Viewport3D: React.FC = () => {
   } = useFloorPlanStore();
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+  // WASD / 방향키 + 화면 좌하단 키패드 이동 상태
+  const pressedDirsRef = useRef<Set<MoveDir>>(new Set());
+  const [activeKeys, setActiveKeys] = useState<Record<MoveDir, boolean>>({
+    forward: false,
+    backward: false,
+    left: false,
+    right: false,
+  });
+
+  const setMoveDir = (dir: MoveDir, pressed: boolean) => {
+    if (pressed) pressedDirsRef.current.add(dir);
+    else pressedDirsRef.current.delete(dir);
+    setActiveKeys((prev) => (prev[dir] === pressed ? prev : { ...prev, [dir]: pressed }));
+  };
+
+  useEffect(() => {
+    const mapKeyToDir = (e: KeyboardEvent): MoveDir | null => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') return 'forward';
+      if (k === 's' || e.key === 'ArrowDown') return 'backward';
+      if (k === 'a' || e.key === 'ArrowLeft') return 'left';
+      if (k === 'd' || e.key === 'ArrowRight') return 'right';
+      return null;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const dir = mapKeyToDir(e);
+      if (!dir) return;
+      e.preventDefault();
+      setMoveDir(dir, true);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const dir = mapKeyToDir(e);
+      if (!dir) return;
+      setMoveDir(dir, false);
+    };
+
+    const onBlur = () => {
+      pressedDirsRef.current.clear();
+      setActiveKeys({ forward: false, backward: false, left: false, right: false });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
 
   // 3D 화면 가구 직접 드래그 이동 상태
   const [dragging3D, setDragging3D] = useState<{
@@ -731,6 +826,91 @@ export const Viewport3D: React.FC = () => {
           >
             <Camera className="w-3.5 h-3.5" /> AI 실사 렌더링
           </button>
+        </div>
+      </div>
+
+      {/* ★ 3D 화면 왼쪽 하단: WASD + 방향키 전후좌우 이동 키패드 */}
+      <div
+        className="absolute bottom-14 left-3 z-20 bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl p-2 shadow-xl select-none"
+        title="키보드 WASD / 방향키 또는 버튼을 꾹 눌러 현재 각도 그대로 전후좌우 이동"
+      >
+        <div className="grid grid-cols-3 gap-1 w-[132px]">
+          <div />
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setMoveDir('forward', true);
+            }}
+            onPointerUp={() => setMoveDir('forward', false)}
+            onPointerLeave={() => setMoveDir('forward', false)}
+            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+              activeKeys.forward
+                ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
+                : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <span className="text-[10px]">▲</span>
+            <span className="text-xs font-bold mt-0.5">W</span>
+          </button>
+          <div />
+
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setMoveDir('left', true);
+            }}
+            onPointerUp={() => setMoveDir('left', false)}
+            onPointerLeave={() => setMoveDir('left', false)}
+            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+              activeKeys.left
+                ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
+                : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <span className="text-[10px]">◀</span>
+            <span className="text-xs font-bold mt-0.5">A</span>
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setMoveDir('backward', true);
+            }}
+            onPointerUp={() => setMoveDir('backward', false)}
+            onPointerLeave={() => setMoveDir('backward', false)}
+            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+              activeKeys.backward
+                ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
+                : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <span className="text-xs font-bold">S</span>
+            <span className="text-[10px] mt-0.5">▼</span>
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setMoveDir('right', true);
+            }}
+            onPointerUp={() => setMoveDir('right', false)}
+            onPointerLeave={() => setMoveDir('right', false)}
+            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+              activeKeys.right
+                ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
+                : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <span className="text-[10px]">▶</span>
+            <span className="text-xs font-bold mt-0.5">D</span>
+          </button>
+        </div>
+        <div className="text-[9px] text-slate-400 text-center mt-1">
+          WASD · 방향키 이동
         </div>
       </div>
 
@@ -878,7 +1058,11 @@ export const Viewport3D: React.FC = () => {
           </mesh>
         )}
 
-        <CameraRig defaultCenter={center} controlsEnabled={!dragging3D} />
+        <CameraRig
+          defaultCenter={center}
+          controlsEnabled={!dragging3D}
+          pressedDirsRef={pressedDirsRef}
+        />
       </Canvas>
     </div>
   );
