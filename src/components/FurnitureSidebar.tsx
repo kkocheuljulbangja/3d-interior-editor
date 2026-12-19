@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Armchair, ChevronLeft, ChevronRight, Save } from 'lucide-react';
+import { Armchair, ChevronLeft, ChevronRight, Save, Search } from 'lucide-react';
 import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { LayoutSlotKey } from '../types/floorplan';
@@ -15,6 +15,7 @@ const SLOTS: LayoutSlotKey[] = ['A', 'B', 'C'];
 
 export const FurnitureSidebar: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const {
     project,
     layoutSlots,
@@ -105,38 +106,62 @@ export const FurnitureSidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* 15종 가구 목록 */}
+      {/* 검색창 + 38종 가구·욕실 목록 */}
+      <div className="px-2 pt-2">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="가구 검색 (예: 화분, 신발장)"
+            className="w-full bg-slate-950 border border-slate-800 rounded-md pl-7 pr-2 py-1 text-[11px] text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none"
+          />
+        </div>
+      </div>
+
       <div className="flex-1 overflow-y-auto p-2 space-y-3">
-        {GROUPS.map((group) => (
-          <div key={group} className="space-y-1">
-            <div className="text-[10px] font-bold text-slate-400 px-1">{group}</div>
-            <div className="grid grid-cols-1 gap-1">
-              {FURNITURE_CATALOG.filter((item) => item.group === group).map((item) => (
-                <button
-                  key={item.category}
-                  type="button"
-                  onClick={() => addFurniture(item.category)}
-                  className="flex items-center justify-between px-2 py-1.5 rounded-md bg-slate-950/70 hover:bg-violet-600/25 border border-slate-800 hover:border-violet-500/50 text-left transition group"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm leading-none">{item.shortIcon}</span>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-slate-200 group-hover:text-white truncate">
-                        {item.name}
-                      </div>
-                      <div className="text-[9px] font-mono text-slate-500">
-                        {item.dimensionsMm.width}×{item.dimensionsMm.depth}
+        {GROUPS.map((group) => {
+          const items = FURNITURE_CATALOG.filter(
+            (item) =>
+              item.group === group &&
+              (!searchQuery.trim() ||
+                item.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+          );
+          if (items.length === 0) return null;
+          return (
+            <div key={group} className="space-y-1">
+              <div className="text-[10px] font-bold text-slate-400 px-1">
+                {group} ({items.length})
+              </div>
+              <div className="grid grid-cols-1 gap-1">
+                {items.map((item) => (
+                  <button
+                    key={item.category}
+                    type="button"
+                    onClick={() => addFurniture(item.category)}
+                    className="flex items-center justify-between px-2 py-1.5 rounded-md bg-slate-950/70 hover:bg-violet-600/25 border border-slate-800 hover:border-violet-500/50 text-left transition group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm leading-none">{item.shortIcon}</span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-slate-200 group-hover:text-white truncate">
+                          {item.name}
+                        </div>
+                        <div className="text-[9px] font-mono text-slate-500">
+                          {item.dimensionsMm.width}×{item.dimensionsMm.depth}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span className="text-[10px] text-violet-400 opacity-0 group-hover:opacity-100 font-bold">
-                    +추가
-                  </span>
-                </button>
-              ))}
+                    <span className="text-[10px] text-violet-400 opacity-0 group-hover:opacity-100 font-bold">
+                      +추가
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </aside>
   );

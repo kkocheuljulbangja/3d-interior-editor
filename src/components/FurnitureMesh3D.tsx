@@ -46,6 +46,7 @@ export const FurnitureMesh3D: React.FC<{
   const renderShape = () => {
     switch (item.category) {
       case 'bed':
+      case 'bed_single':
         return (
           <group>
             {/* 침대 프레임 */}
@@ -63,15 +64,24 @@ export const FurnitureMesh3D: React.FC<{
               <boxGeometry args={[w * 0.94, h * 0.24, d * 0.92]} />
               <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
-            {/* 베개 2개 */}
-            <mesh position={[-w * 0.22, h * 0.61, -d * 0.32]}>
-              <boxGeometry args={[w * 0.34, 0.12, d * 0.16]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.9} />
-            </mesh>
-            <mesh position={[w * 0.22, h * 0.61, -d * 0.32]}>
-              <boxGeometry args={[w * 0.34, 0.12, d * 0.16]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.9} />
-            </mesh>
+            {/* 베개 (싱글 1개 / 퀸 2개) */}
+            {item.category === 'bed_single' ? (
+              <mesh position={[0, h * 0.61, -d * 0.32]}>
+                <boxGeometry args={[w * 0.54, 0.12, d * 0.16]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.9} />
+              </mesh>
+            ) : (
+              <>
+                <mesh position={[-w * 0.22, h * 0.61, -d * 0.32]}>
+                  <boxGeometry args={[w * 0.34, 0.12, d * 0.16]} />
+                  <meshStandardMaterial color="#ffffff" roughness={0.9} />
+                </mesh>
+                <mesh position={[w * 0.22, h * 0.61, -d * 0.32]}>
+                  <boxGeometry args={[w * 0.34, 0.12, d * 0.16]} />
+                  <meshStandardMaterial color="#ffffff" roughness={0.9} />
+                </mesh>
+              </>
+            )}
           </group>
         );
 
@@ -543,6 +553,241 @@ export const FurnitureMesh3D: React.FC<{
             <mesh position={[0, h / 2, d / 2 + 0.005]}>
               <boxGeometry args={[0.014, h * 0.94, 0.01]} />
               <meshStandardMaterial color="#94a3b8" />
+            </mesh>
+          </group>
+        );
+
+      case 'coffee_table':
+      case 'side_table':
+      case 'console_table':
+        return (
+          <group>
+            <mesh position={[0, h - 0.025, 0]}>
+              <boxGeometry args={[w, 0.05, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {[
+              [-w * 0.42, -d * 0.4],
+              [w * 0.42, -d * 0.4],
+              [-w * 0.42, d * 0.4],
+              [w * 0.42, d * 0.4],
+            ].map(([lx, lz], i) => (
+              <mesh key={i} position={[lx, (h - 0.05) / 2, lz]}>
+                <boxGeometry args={[0.045, h - 0.05, 0.045]} />
+                <meshStandardMaterial color="#64748b" roughness={0.6} />
+              </mesh>
+            ))}
+            {item.category !== 'coffee_table' && (
+              <mesh position={[0, h * 0.35, 0]}>
+                <boxGeometry args={[w * 0.88, 0.03, d * 0.84]} />
+                <meshStandardMaterial color={mainColor} {...matProps} />
+              </mesh>
+            )}
+          </group>
+        );
+
+      case 'rug':
+        return (
+          <mesh position={[0, 0.01, 0]}>
+            <boxGeometry args={[w, 0.018, d]} />
+            <meshStandardMaterial color={mainColor} roughness={0.96} />
+          </mesh>
+        );
+
+      case 'potted_plant':
+        return (
+          <group>
+            {/* 세라믹 화분 */}
+            <mesh position={[0, h * 0.18, 0]}>
+              <cylinderGeometry args={[w * 0.38, w * 0.28, h * 0.36, 18]} />
+              <meshStandardMaterial color="#e7e5e4" roughness={0.6} />
+            </mesh>
+            {/* 줄기 */}
+            <mesh position={[0, h * 0.48, 0]}>
+              <cylinderGeometry args={[0.025, 0.035, h * 0.4, 10]} />
+              <meshStandardMaterial color="#785a3d" roughness={0.85} />
+            </mesh>
+            {/* 풍성한 초록 잎사귀 */}
+            <mesh position={[0, h * 0.72, 0]}>
+              <sphereGeometry args={[Math.min(w, d) * 0.48, 16, 14]} />
+              <meshStandardMaterial color={selected ? '#38bdf8' : mainColor} roughness={0.85} />
+            </mesh>
+            <mesh position={[w * 0.16, h * 0.82, d * 0.1]}>
+              <sphereGeometry args={[Math.min(w, d) * 0.32, 14, 12]} />
+              <meshStandardMaterial color={selected ? '#38bdf8' : '#3f6a49'} roughness={0.85} />
+            </mesh>
+          </group>
+        );
+
+      case 'air_conditioner':
+        return (
+          <group>
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} roughness={0.3} />
+            </mesh>
+            {/* 상단 원형 바람구 */}
+            {[h * 0.78, h * 0.58].map((vy, i) => (
+              <mesh key={i} position={[0, vy, d / 2 + 0.008]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[w * 0.28, w * 0.28, 0.02, 20]} />
+                <meshStandardMaterial color="#cbd5e1" roughness={0.35} />
+              </mesh>
+            ))}
+          </group>
+        );
+
+      case 'kitchen_tall_cabinet':
+        return (
+          <group>
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 빌트인 오븐/전자레인지 공간 */}
+            <mesh position={[0, h * 0.52, d / 2 + 0.006]}>
+              <boxGeometry args={[w * 0.84, h * 0.24, 0.02]} />
+              <meshStandardMaterial color="#1e293b" roughness={0.2} metalness={0.4} />
+            </mesh>
+          </group>
+        );
+
+      case 'bar_stool_table':
+        return (
+          <group>
+            <mesh position={[0, h - 0.03, 0]}>
+              <boxGeometry args={[w, 0.06, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            <mesh position={[-w * 0.44, (h - 0.06) / 2, 0]}>
+              <boxGeometry args={[0.06, h - 0.06, d * 0.85]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} />
+            </mesh>
+            <mesh position={[w * 0.44, (h - 0.06) / 2, 0]}>
+              <boxGeometry args={[0.06, h - 0.06, d * 0.85]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} />
+            </mesh>
+            {[-w * 0.24, w * 0.24].map((sx, i) => (
+              <mesh key={i} position={[sx, 0.34, d / 2 + 0.24]}>
+                <cylinderGeometry args={[0.16, 0.16, 0.68, 16]} />
+                <meshStandardMaterial color="#64748b" roughness={0.7} />
+              </mesh>
+            ))}
+          </group>
+        );
+
+      case 'kimchi_fridge':
+        return (
+          <group>
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {[0.25, 0.5, 0.75].map((r, i) => (
+              <mesh key={i} position={[0, h * r, d / 2 + 0.006]}>
+                <boxGeometry args={[w * 0.94, 0.015, 0.01]} />
+                <meshStandardMaterial color="#64748b" />
+              </mesh>
+            ))}
+          </group>
+        );
+
+      case 'desk_l': {
+        const wingX = item.flippedX ? -w * 0.32 : w * 0.32;
+        return (
+          <group>
+            <mesh position={[0, h - 0.025, -d * 0.25]}>
+              <boxGeometry args={[w, 0.05, d * 0.5]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            <mesh position={[wingX, h - 0.025, d * 0.18]}>
+              <boxGeometry args={[w * 0.36, 0.05, d * 0.64]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            <mesh position={[-w / 2 + 0.04, (h - 0.05) / 2, -d * 0.25]}>
+              <boxGeometry args={[0.05, h - 0.05, d * 0.45]} />
+              <meshStandardMaterial color="#475569" roughness={0.5} />
+            </mesh>
+            <mesh position={[wingX, (h - 0.05) / 2, d / 2 - 0.05]}>
+              <boxGeometry args={[w * 0.32, h - 0.05, 0.05]} />
+              <meshStandardMaterial color="#475569" roughness={0.5} />
+            </mesh>
+          </group>
+        );
+      }
+
+      case 'display_cabinet':
+        return (
+          <group>
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} transparent opacity={0.35} roughness={0.15} />
+            </mesh>
+            {[0.03, 0.28, 0.52, 0.76, 0.97].map((r, i) => (
+              <mesh key={i} position={[0, h * r, 0]}>
+                <boxGeometry args={[w, 0.035, d]} />
+                <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.35} />
+              </mesh>
+            ))}
+          </group>
+        );
+
+      case 'shoe_cabinet':
+        return (
+          <group>
+            {/* 하부 띄움(150mm) 현관 신발장 */}
+            <mesh position={[0, (h - 0.15) / 2 + 0.15, 0]}>
+              <boxGeometry args={[w, h - 0.15, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 하단 간접 LED 라인 */}
+            <mesh position={[0, 0.145, 0]}>
+              <boxGeometry args={[w * 0.92, 0.02, d * 0.5]} />
+              <meshBasicMaterial color="#fde68a" />
+            </mesh>
+          </group>
+        );
+
+      case 'system_hanger':
+        return (
+          <group>
+            {/* 하부 서랍 선반 */}
+            <mesh position={[0, h * 0.18, 0]}>
+              <boxGeometry args={[w, h * 0.36, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 상단 선반 */}
+            <mesh position={[0, h * 0.92, 0]}>
+              <boxGeometry args={[w, 0.04, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 금속 기둥 & 옷걸이 봉 */}
+            {[-w / 2 + 0.03, 0, w / 2 - 0.03].map((px, i) => (
+              <mesh key={i} position={[px, h / 2, -d * 0.4]}>
+                <boxGeometry args={[0.035, h, 0.035]} />
+                <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.3} />
+              </mesh>
+            ))}
+            <mesh position={[0, h * 0.78, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.016, 0.016, w * 0.96, 12]} />
+              <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.2} />
+            </mesh>
+          </group>
+        );
+
+      case 'floor_lamp':
+        return (
+          <group>
+            <mesh position={[0, 0.02, 0]}>
+              <cylinderGeometry args={[w * 0.42, w * 0.45, 0.04, 18]} />
+              <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.3} />
+            </mesh>
+            <mesh position={[0, h * 0.45, 0]}>
+              <cylinderGeometry args={[0.015, 0.018, h * 0.86, 10]} />
+              <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.25} />
+            </mesh>
+            <mesh position={[0, h * 0.9, 0]}>
+              <cylinderGeometry args={[w * 0.32, w * 0.48, h * 0.18, 20]} />
+              <meshBasicMaterial color={selected ? '#38bdf8' : mainColor} />
             </mesh>
           </group>
         );
