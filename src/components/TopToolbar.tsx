@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   Magnet,
+  Wand2,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { EditorTool, FloorPlanProject } from '../types/floorplan';
@@ -37,19 +38,43 @@ export const TopToolbar: React.FC = () => {
     activeTool,
     orthoSnap,
     history,
+    ai,
     setActiveTool,
     toggleOrthoSnap,
     setProjectName,
     setCeilingHeightMm,
     setUnderlayImage,
+    analyzeFloorPlanImage,
     loadProject,
     loadSampleProject,
     resetEmptyProject,
     undo,
   } = useFloorPlanStore();
 
+  const aiImageInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAiFloorplanUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const img = new Image();
+      img.onload = () => {
+        void analyzeFloorPlanImage({
+          dataUrl,
+          mimeType: file.type || 'image/jpeg',
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -104,7 +129,7 @@ export const TopToolbar: React.FC = () => {
   return (
     <header className="h-14 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between gap-2 shrink-0 select-none overflow-x-auto">
       {/* 좌측: 앱 타이틀 & 프로젝트명 & 천장고 */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 shrink-0">
         <div className="flex items-center gap-2 shrink-0">
           <div className="w-8 h-8 rounded-lg bg-violet-600 flex items-center justify-center font-bold text-sm text-white shadow">
             3D
@@ -119,7 +144,7 @@ export const TopToolbar: React.FC = () => {
           type="text"
           value={project.meta.name}
           onChange={(e) => setProjectName(e.target.value)}
-          className="bg-slate-800/80 border border-slate-700 rounded-md px-2.5 py-1 text-xs text-slate-100 w-44 focus:outline-none focus:border-violet-500"
+          className="bg-slate-800/80 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-100 w-32 focus:outline-none focus:border-violet-500"
           title="프로젝트 이름"
         />
 
@@ -178,8 +203,26 @@ export const TopToolbar: React.FC = () => {
         </button>
       </div>
 
-      {/* 우측: 도면 업로드 & JSON 저장/불러오기 */}
+      {/* 우측: AI 자동 3D 변환 & 파일 관리 */}
       <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          disabled={ai.isAnalyzing}
+          onClick={() => aiImageInputRef.current?.click()}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-xs font-bold text-white shadow-md whitespace-nowrap shrink-0 disabled:opacity-50"
+          title="평면도 이미지를 올리면 AI가 자동으로 3D 입체화면을 만들어 줘"
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+          <span>{ai.isAnalyzing ? 'AI 분석 중...' : 'AI 도면 자동 3D'}</span>
+        </button>
+        <input
+          ref={aiImageInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleAiFloorplanUpload}
+          className="hidden"
+        />
+
         <button
           type="button"
           onClick={undo}
@@ -193,11 +236,11 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={() => imageInputRef.current?.click()}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
-          title="평면도 이미지 밑그림 올리기"
+          className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 whitespace-nowrap shrink-0"
+          title="수동 보정용 밑그림만 올리기"
         >
           <Upload className="w-3.5 h-3.5 text-sky-400" />
-          <span className="hidden lg:inline">도면 이미지</span>
+          <span className="hidden xl:inline">밑그림</span>
         </button>
         <input
           ref={imageInputRef}

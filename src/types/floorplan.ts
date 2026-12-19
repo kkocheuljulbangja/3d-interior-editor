@@ -101,3 +101,27 @@ export type SelectionTarget =
   | { type: 'room'; id: string }
   | { type: 'opening'; wallId: string; openingId: string }
   | null;
+
+export interface AiDimensionQuestion {
+  id: string;
+  targetRoomName: string;
+  question: string;
+  estimatedText: string;
+  answer: string;
+}
+
+export interface AiAnalysisState {
+  isAnalyzing: boolean;
+  summary: string | null;
+  error: string | null;
+  errorCode: string | null;
+  questions: AiDimensionQuestion[];
+  serverHasApiKey: boolean | null;
+  serverReachable: boolean | null;
+  lastImage: {
+    dataUrl: string;
+    mimeType: string;
+    width: number;
+    height: number;
+  } | null;
+}

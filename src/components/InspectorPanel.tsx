@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, EyeOff, Trash2, Plus } from 'lucide-react';
+import { Eye, EyeOff, Trash2, Plus, Wand2, AlertCircle, CheckCircle2, HelpCircle } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { polygonAreaSqm, wallAngleDeg, wallLengthMm } from '../utils/geometry';
 import type { OpeningType } from '../types/floorplan';
@@ -15,6 +15,7 @@ export const InspectorPanel: React.FC = () => {
     project,
     selection,
     underlay,
+    ai,
     setSelection,
     updateWall,
     updateWallLength,
@@ -27,6 +28,9 @@ export const InspectorPanel: React.FC = () => {
     setUnderlayOpacity,
     toggleUnderlayVisible,
     clearUnderlayImage,
+    setAiQuestionAnswer,
+    analyzeFloorPlanImage,
+    clearAiError,
   } = useFloorPlanStore();
 
   const selectedWall =
@@ -56,6 +60,93 @@ export const InspectorPanel: React.FC = () => {
       </div>
 
       <div className="p-3 space-y-4 flex-1">
+        {/* AI 자동 3D 변환 상태 & 추정 치수 질문 카드 */}
+        <section className="bg-gradient-to-b from-violet-950/60 to-slate-950/80 border border-violet-500/35 rounded-lg p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-bold text-violet-200">
+              <Wand2 className="w-3.5 h-3.5 text-fuchsia-400" />
+              AI 도면 자동 3D 변환
+            </span>
+            {ai.serverHasApiKey === true && (
+              <span className="flex items-center gap-1 text-[10px] text-emerald-300">
+                <CheckCircle2 className="w-3 h-3" /> 준비됨
+              </span>
+            )}
+            {ai.serverHasApiKey === false && (
+              <span className="flex items-center gap-1 text-[10px] text-amber-300">
+                <AlertCircle className="w-3 h-3" /> 키 필요
+              </span>
+            )}
+          </div>
+
+          <p className="text-[11px] text-slate-300 leading-relaxed">
+            평면도 이미지를 화면에 끌어다 놓거나 상단 <b>AI 도면 자동 3D</b> 버튼을 누르면 벽·방·창문을 읽어 바로 3D로 세워줘.
+          </p>
+
+          {ai.serverHasApiKey === false && (
+            <div className="bg-amber-950/50 border border-amber-500/40 rounded p-2 text-[11px] text-amber-200 leading-relaxed">
+              <b>API 키 1줄 설정 필요:</b> 폴더 안의 <code className="bg-slate-900 px-1 rounded">.env</code> 파일에{' '}
+              <code className="bg-slate-900 px-1 rounded">GEMINI_API_KEY=키값</code>을 넣으면 바로 자동 변환이 작동해!
+            </div>
+          )}
+
+          {ai.error && (
+            <div className="bg-rose-950/60 border border-rose-500/50 rounded p-2 text-[11px] text-rose-200 space-y-1">
+              <div>{ai.error}</div>
+              <button
+                type="button"
+                onClick={clearAiError}
+                className="text-[10px] underline text-rose-300 hover:text-white"
+              >
+                닫기
+              </button>
+            </div>
+          )}
+
+          {ai.summary && (
+            <div className="bg-emerald-950/40 border border-emerald-500/30 rounded p-2 text-[11px] text-emerald-200">
+              {ai.summary}
+            </div>
+          )}
+
+          {ai.questions.length > 0 && (
+            <div className="space-y-2 pt-1 border-t border-violet-500/25">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-300">
+                <HelpCircle className="w-3.5 h-3.5" />
+                확인이 필요한 추정 치수 ({ai.questions.length})
+              </div>
+              {ai.questions.map((q) => (
+                <div key={q.id} className="bg-slate-900/90 border border-slate-800 rounded p-2 space-y-1.5">
+                  <div className="text-[11px] text-slate-200 leading-snug">{q.question}</div>
+                  {q.estimatedText && (
+                    <div className="text-[10px] text-slate-400">현재 추정: {q.estimatedText}</div>
+                  )}
+                  <input
+                    type="text"
+                    value={q.answer}
+                    onChange={(e) => setAiQuestionAnswer(q.id, e.target.value)}
+                    placeholder="실제 치수 입력 (모르면 비워둬도 돼)"
+                    className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-white focus:border-violet-400 focus:outline-none"
+                  />
+                </div>
+              ))}
+              {ai.lastImage && (
+                <button
+                  type="button"
+                  disabled={ai.isAnalyzing}
+                  onClick={() =>
+                    ai.lastImage &&
+                    void analyzeFloorPlanImage(ai.lastImage, { includeAnswers: true })
+                  }
+                  className="w-full py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {ai.isAnalyzing ? '3D 다시 맞추는 중...' : '입력한 치수로 3D 다시 맞추기'}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* 밑그림 이미지 설정 */}
         {underlay.dataUrl && (
           <section className="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-2.5">

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  AiAnalysisState,
   EditorTool,
   FloorPlanProject,
   Opening,
@@ -24,6 +25,16 @@ interface FloorPlanStore {
   selection: SelectionTarget;
   underlay: UnderlayState;
   history: FloorPlanProject[];
+  ai: AiAnalysisState;
+
+  // AI 도면 자동 3D 변환
+  checkAiServerHealth: () => Promise<void>;
+  analyzeFloorPlanImage: (
+    image: { dataUrl: string; mimeType: string; width: number; height: number },
+    options?: { userNote?: string; includeAnswers?: boolean }
+  ) => Promise<void>;
+  setAiQuestionAnswer: (id: string, answer: string) => void;
+  clearAiError: () => void;
 
   // 도구 및 옵션
   setActiveTool: (tool: EditorTool) => void;
@@ -66,7 +77,7 @@ interface FloorPlanStore {
 const cloneProject = (p: FloorPlanProject): FloorPlanProject =>
   JSON.parse(JSON.stringify(p));
 
-export const useFloorPlanStore = create<FloorPlanStore>((set) => ({
+export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   project: cloneProject(SAMPLE_PROJECT),
   activeTool: 'select',
   orthoSnap: true,
@@ -74,6 +85,165 @@ export const useFloorPlanStore = create<FloorPlanStore>((set) => ({
   selection: null,
   underlay: { ...SAMPLE_UNDERLAY_CONFIG },
   history: [],
+  ai: {
+    isAnalyzing: false,
+    summary: null,
+    error: null,
+    errorCode: null,
+    questions: [],
+    serverHasApiKey: null,
+    serverReachable: null,
+    lastImage: null,
+  },
+
+  checkAiServerHealth: async () => {
+    try {
+      const res = await fetch('/api/health');
+      if (!res.ok) throw new Error('health failed');
+      const data = await res.json();
+      set((s) => ({
+        ai: {
+          ...s.ai,
+          serverReachable: true,
+          serverHasApiKey: Boolean(data.hasApiKey),
+        },
+      }));
+    } catch {
+      set((s) => ({
+        ai: {
+          ...s.ai,
+          serverReachable: false,
+          serverHasApiKey: false,
+        },
+      }));
+    }
+  },
+
+  analyzeFloorPlanImage: async (image, options) => {
+    const state = get();
+    const answered = options?.includeAnswers
+      ? state.ai.questions
+          .filter((q) => q.answer.trim().length > 0)
+          .map((q) => ({ question: q.question, answer: q.answer.trim() }))
+      : [];
+
+    set((s) => ({
+      ai: {
+        ...s.ai,
+        isAnalyzing: true,
+        error: null,
+        errorCode: null,
+        lastImage: image,
+      },
+    }));
+
+    try {
+      const res = await fetch('/api/analyze-floorplan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: image.dataUrl,
+          mimeType: image.mimeType,
+          ceilingHeightMm: state.project.meta.ceilingHeightMm,
+          userNote: options?.userNote,
+          answers: answered,
+          previousProject: options?.includeAnswers ? state.project : undefined,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        set((s) => ({
+          ai: {
+            ...s.ai,
+            isAnalyzing: false,
+            errorCode: data.error || 'API_ERROR',
+            error: data.message || 'AI 도면 분석에 실패했어. 잠시 후 다시 시도해 줘.',
+          },
+        }));
+        return;
+      }
+
+      const newProject = data.project as FloorPlanProject;
+      // 생성된 벽의 전체 범위를 계산해 업로드 이미지를 밑그림으로 자동 정렬
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const w of newProject.walls) {
+        minX = Math.min(minX, w.start.x, w.end.x);
+        maxX = Math.max(maxX, w.start.x, w.end.x);
+        minY = Math.min(minY, w.start.y, w.end.y);
+        maxY = Math.max(maxY, w.start.y, w.end.y);
+      }
+      const planW = Math.max(1000, maxX - minX);
+      const box = data.underlayBox || {
+        minXRatio: 0.08,
+        maxXRatio: 0.92,
+        minYRatio: 0.12,
+        maxYRatio: 0.88,
+      };
+      const usedWidthPx = Math.max(
+        50,
+        image.width * Math.max(0.2, (box.maxXRatio ?? 0.92) - (box.minXRatio ?? 0.08))
+      );
+      const pixelsPerMm = usedWidthPx / planW;
+      const offsetXMm = minX - (image.width * (box.minXRatio ?? 0.08)) / pixelsPerMm;
+      const offsetYMm = minY - (image.height * (box.minYRatio ?? 0.12)) / pixelsPerMm;
+
+      set((s) => ({
+        history: [...s.history.slice(-19), cloneProject(s.project)],
+        project: newProject,
+        selection: null,
+        underlay: {
+          dataUrl: image.dataUrl,
+          naturalWidth: image.width,
+          naturalHeight: image.height,
+          offsetXMm,
+          offsetYMm,
+          pixelsPerMm,
+          opacity: 0.38,
+          visible: true,
+        },
+        ai: {
+          ...s.ai,
+          isAnalyzing: false,
+          summary: data.summary || 'AI가 도면을 3D로 자동 변환했어!',
+          error: null,
+          errorCode: null,
+          questions: Array.isArray(data.questions)
+            ? data.questions.map((q: { id: string; targetRoomName: string; question: string; estimatedText: string }) => ({
+                ...q,
+                answer: '',
+              }))
+            : [],
+        },
+      }));
+    } catch {
+      set((s) => ({
+        ai: {
+          ...s.ai,
+          isAnalyzing: false,
+          errorCode: 'SERVER_OFFLINE',
+          error:
+            'AI 백엔드 서버(포트 3001)에 연결할 수 없어. 서버가 실행 중인지 확인해 줘!',
+        },
+      }));
+    }
+  },
+
+  setAiQuestionAnswer: (id, answer) =>
+    set((s) => ({
+      ai: {
+        ...s.ai,
+        questions: s.ai.questions.map((q) => (q.id === id ? { ...q, answer } : q)),
+      },
+    })),
+
+  clearAiError: () =>
+    set((s) => ({
+      ai: { ...s.ai, error: null, errorCode: null },
+    })),
 
   setActiveTool: (tool) => set({ activeTool: tool }),
   toggleOrthoSnap: () => set((s) => ({ orthoSnap: !s.orthoSnap })),
