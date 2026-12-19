@@ -91,12 +91,29 @@ export const InspectorPanel: React.FC = () => {
     ? evaluateFurnitureClearance(selectedFurniture, project.walls, project.furniture)
     : null;
 
+  // 발코니·욕실·현관·거실·주방·드레스룸·확장부 등을 제외하고 실제 '방 공간(침실·서재)'만 집계
+  const bedroomRooms = project.rooms.filter((r) => {
+    const n = r.name.replace(/\s+/g, '');
+    if (/(발코니|베란다|욕실|화장실|현관|거실|주방|부엌|복도|다용도|세탁|드레스|팬트리|확장|창고)/.test(n)) {
+      return false;
+    }
+    return /(안방|침실|방\d*|서재|작은방|큰방|아이방|알파룸|게스트|룸)/.test(n);
+  });
+  const bedroomCount = bedroomRooms.length;
+  const bedroomNamesTitle =
+    bedroomCount > 0
+      ? `방공간 ${bedroomCount}개 (${bedroomRooms.map((r) => r.name.replace(/\s*\(추정\)/g, '')).join(', ')}) / 전체 구획 ${project.rooms.length}개`
+      : `전체 구획 ${project.rooms.length}개 (거실·주방·욕실 등 포함)`;
+
   return (
     <aside className="w-72 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 overflow-y-auto">
       <div className="p-3 border-b border-slate-800">
         <h2 className="text-xs font-bold text-slate-200 tracking-wide">속성 및 치수 입력</h2>
-        <p className="text-[11px] text-slate-400 mt-0.5">
-          벽 {project.walls.length}개 · 방 {project.rooms.length}개 · 가구 {project.furniture.length}개
+        <p
+          className="text-[11px] text-slate-400 mt-0.5"
+          title={bedroomNamesTitle}
+        >
+          벽 {project.walls.length}개 · 방공간 {bedroomCount}개(추정) · 가구 {project.furniture.length}개
         </p>
       </div>
 
