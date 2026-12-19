@@ -14,6 +14,16 @@ import type {
   WindowStyle,
 } from '../types/floorplan';
 import { getPresetForOpening } from '../data/openingCatalog';
+import type { LightingPreset } from '../data/materialCatalog';
+
+export type CameraMode = 'orbit' | 'eye_level';
+
+export interface CameraRequest {
+  id: number;
+  mode: CameraMode;
+  position: [number, number, number];
+  target: [number, number, number];
+}
 import {
   EMPTY_PROJECT,
   SAMPLE_PROJECT,
@@ -32,6 +42,24 @@ interface FloorPlanStore {
   underlay: UnderlayState;
   history: FloorPlanProject[];
   ai: AiAnalysisState;
+
+  // 2단계: 조명 · 천장 · 카메라 투어 상태
+  lightingPreset: LightingPreset;
+  lightingIntensity: number; // 0.5 ~ 1.4
+  showCeiling: boolean;
+  cameraMode: CameraMode;
+  activeRoomCameraId: string | null;
+  cameraRequest: CameraRequest | null;
+
+  // 2단계 액션
+  setLightingPreset: (preset: LightingPreset) => void;
+  setLightingIntensity: (intensity: number) => void;
+  toggleShowCeiling: () => void;
+  applyWallMaterialToAll: (materialId: string) => void;
+  applyFloorMaterialToAll: (floorMaterialId: string) => void;
+  focusOverviewCamera: () => void;
+  focusRoomCamera: (roomId: string, mode?: CameraMode) => void;
+  setCameraMode: (mode: CameraMode) => void;
 
   // AI 도면 자동 3D 변환
   checkAiServerHealth: () => Promise<void>;
@@ -103,6 +131,12 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   selection: null,
   underlay: { ...SAMPLE_UNDERLAY_CONFIG },
   history: [],
+  lightingPreset: 'neutral',
+  lightingIntensity: 1.0,
+  showCeiling: false,
+  cameraMode: 'orbit',
+  activeRoomCameraId: null,
+  cameraRequest: null,
   ai: {
     isAnalyzing: false,
     summary: null,
@@ -244,6 +278,129 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     set((s) => ({
       ai: { ...s.ai, error: null, errorCode: null },
     })),
+
+  setLightingPreset: (preset) => set({ lightingPreset: preset }),
+  setLightingIntensity: (intensity) =>
+    set({ lightingIntensity: Math.max(0.4, Math.min(1.5, intensity)) }),
+  toggleShowCeiling: () => set((s) => ({ showCeiling: !s.showCeiling })),
+
+  applyWallMaterialToAll: (materialId) =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        walls: s.project.walls.map((w) => ({ ...w, materialId })),
+      },
+    })),
+
+  applyFloorMaterialToAll: (floorMaterialId) =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        rooms: s.project.rooms.map((r) => ({ ...r, floorMaterialId })),
+      },
+    })),
+
+  focusOverviewCamera: () => {
+    const walls = get().project.walls;
+    let cx = 8;
+    let cz = 6;
+    if (walls.length > 0) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const w of walls) {
+        minX = Math.min(minX, w.start.x, w.end.x);
+        maxX = Math.max(maxX, w.start.x, w.end.x);
+        minY = Math.min(minY, w.start.y, w.end.y);
+        maxY = Math.max(maxY, w.start.y, w.end.y);
+      }
+      cx = ((minX + maxX) / 2) * 0.001;
+      cz = ((minY + maxY) / 2) * 0.001;
+    }
+    set({
+      cameraMode: 'orbit',
+      activeRoomCameraId: null,
+      cameraRequest: {
+        id: Date.now(),
+        mode: 'orbit',
+        position: [cx + 2, 14, cz + 15],
+        target: [cx, 0, cz],
+      },
+    });
+  },
+
+  focusRoomCamera: (roomId, forcedMode) => {
+    const state = get();
+    const room = state.project.rooms.find((r) => r.id === roomId);
+    if (!room || room.polygon.length === 0) return;
+
+    const sum = room.polygon.reduce(
+      (acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }),
+      { x: 0, y: 0 }
+    );
+    const cx = (sum.x / room.polygon.length) * 0.001;
+    const cz = (sum.y / room.polygon.length) * 0.001;
+    const mode = forcedMode ?? state.cameraMode;
+
+    if (mode === 'eye_level') {
+      // 지상 1600mm 눈높이 시점: 방 중심에서 남향/전면을 바라보도록 배치
+      set({
+        cameraMode: 'eye_level',
+        activeRoomCameraId: roomId,
+        cameraRequest: {
+          id: Date.now(),
+          mode: 'eye_level',
+          position: [cx, 1.6, cz - 0.65],
+          target: [cx, 1.45, cz + 1.8],
+        },
+      });
+    } else {
+      // 조감도: 해당 방 위로 깔끔하게 클로즈업
+      set({
+        cameraMode: 'orbit',
+        activeRoomCameraId: roomId,
+        cameraRequest: {
+          id: Date.now(),
+          mode: 'orbit',
+          position: [cx + 1.2, 6.2, cz + 5.2],
+          target: [cx, 0.5, cz],
+        },
+      });
+    }
+  },
+
+  setCameraMode: (mode) => {
+    const state = get();
+    if (mode === 'orbit') {
+      state.focusOverviewCamera();
+      return;
+    }
+    // 눈높이 모드로 전환 시: 현재 선택된 방 -> 거실 -> 첫 번째 방 순서로 바로 입장!
+    const selRoomId = state.selection?.type === 'room' ? state.selection.id : null;
+    const targetRoom =
+      (state.activeRoomCameraId &&
+        state.project.rooms.find((r) => r.id === state.activeRoomCameraId)) ||
+      (selRoomId && state.project.rooms.find((r) => r.id === selRoomId)) ||
+      state.project.rooms.find((r) => r.name.includes('거실')) ||
+      state.project.rooms[0];
+
+    if (targetRoom) {
+      state.focusRoomCamera(targetRoom.id, 'eye_level');
+    } else {
+      set({
+        cameraMode: 'eye_level',
+        cameraRequest: {
+          id: Date.now(),
+          mode: 'eye_level',
+          position: [5, 1.6, 4],
+          target: [5, 1.45, 7],
+        },
+      });
+    }
+  },
 
   setActiveTool: (tool) => set({ activeTool: tool }),
   setSelectedDoorStyle: (style) => set({ selectedDoorStyle: style }),

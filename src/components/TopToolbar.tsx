@@ -138,7 +138,7 @@ export const TopToolbar: React.FC = () => {
           </div>
           <div className="leading-tight hidden xl:block">
             <div className="text-xs font-bold text-slate-100">3D 인테리어 에디터</div>
-            <div className="text-[10px] text-violet-300">1단계 · 2D 도면 & 치수</div>
+            <div className="text-[10px] text-violet-300">2단계 · 마감재 & 3D 투어</div>
           </div>
         </div>
 

@@ -1,8 +1,24 @@
-import React from 'react';
-import { Eye, EyeOff, Trash2, Plus, Wand2, AlertCircle, CheckCircle2, HelpCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Eye,
+  EyeOff,
+  Trash2,
+  Plus,
+  Wand2,
+  AlertCircle,
+  CheckCircle2,
+  HelpCircle,
+  Sun,
+  Palette,
+} from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { polygonAreaSqm, wallAngleDeg, wallLengthMm } from '../utils/geometry';
 import { ALL_OPENING_PRESETS, getPresetForOpening } from '../data/openingCatalog';
+import {
+  FLOOR_MATERIALS,
+  LIGHTING_PRESETS,
+  WALL_MATERIALS,
+} from '../data/materialCatalog';
 import type { OpeningStyle } from '../types/floorplan';
 
 export const InspectorPanel: React.FC = () => {
@@ -11,6 +27,8 @@ export const InspectorPanel: React.FC = () => {
     selection,
     underlay,
     ai,
+    lightingPreset,
+    lightingIntensity,
     setSelection,
     updateWall,
     updateWallLength,
@@ -26,7 +44,13 @@ export const InspectorPanel: React.FC = () => {
     setAiQuestionAnswer,
     analyzeFloorPlanImage,
     clearAiError,
+    setLightingPreset,
+    setLightingIntensity,
+    applyWallMaterialToAll,
+    applyFloorMaterialToAll,
   } = useFloorPlanStore();
+
+  const [applyScope, setApplyScope] = useState<'all' | 'selected'>('all');
 
   const selectedWall =
     selection?.type === 'wall'
@@ -140,6 +164,167 @@ export const InspectorPanel: React.FC = () => {
               )}
             </div>
           )}
+        </section>
+
+        {/* ★ 2단계: 마감재(벽지·바닥재) & 조명 시뮬레이터 */}
+        <section className="bg-slate-950/75 border border-slate-800 rounded-lg p-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+              <Palette className="w-3.5 h-3.5" />
+              마감재 · 조명 시뮬레이터
+            </span>
+            <div className="flex rounded-md overflow-hidden border border-slate-700 text-[10px]">
+              <button
+                type="button"
+                onClick={() => setApplyScope('all')}
+                className={`px-2 py-0.5 font-semibold ${
+                  applyScope === 'all'
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-slate-900 text-slate-400 hover:text-white'
+                }`}
+              >
+                집 전체
+              </button>
+              <button
+                type="button"
+                onClick={() => setApplyScope('selected')}
+                className={`px-2 py-0.5 font-semibold ${
+                  applyScope === 'selected'
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-slate-900 text-slate-400 hover:text-white'
+                }`}
+              >
+                선택만
+              </button>
+            </div>
+          </div>
+
+          {/* 조명 색온도 & 밝기 */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span className="flex items-center gap-1">
+                <Sun className="w-3 h-3 text-amber-300" /> 조명 색온도
+              </span>
+              <span className="font-mono text-slate-300">
+                밝기 {Math.round(lightingIntensity * 100)}%
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {LIGHTING_PRESETS.map((lp) => (
+                <button
+                  key={lp.id}
+                  type="button"
+                  onClick={() => setLightingPreset(lp.id)}
+                  className={`py-1 rounded text-[11px] font-semibold border transition ${
+                    lightingPreset === lp.id
+                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {lp.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="range"
+              min={0.5}
+              max={1.4}
+              step={0.05}
+              value={lightingIntensity}
+              onChange={(e) => setLightingIntensity(Number(e.target.value))}
+              className="w-full accent-amber-400"
+            />
+          </div>
+
+          {/* 벽지 팔레트 */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] text-slate-400 flex justify-between">
+              <span>벽지 교체</span>
+              <span className="text-[10px] text-slate-500">
+                {applyScope === 'all'
+                  ? '모든 벽 적용'
+                  : selectedWall
+                    ? '선택된 벽 적용'
+                    : '벽을 먼저 클릭해'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {WALL_MATERIALS.map((wm) => {
+                const isCurrent = selectedWall?.materialId === wm.id;
+                return (
+                  <button
+                    key={wm.id}
+                    type="button"
+                    onClick={() => {
+                      if (applyScope === 'all') {
+                        applyWallMaterialToAll(wm.id);
+                      } else if (selectedWall) {
+                        updateWall(selectedWall.id, { materialId: wm.id });
+                      } else {
+                        applyWallMaterialToAll(wm.id);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-1.5 py-1 rounded border text-[10px] transition ${
+                      isCurrent
+                        ? 'border-violet-400 bg-violet-950/60 text-white'
+                        : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-sm border border-slate-500 shrink-0"
+                      style={{ backgroundColor: wm.color }}
+                    />
+                    <span className="truncate">{wm.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 바닥재 팔레트 */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] text-slate-400 flex justify-between">
+              <span>바닥재 교체</span>
+              <span className="text-[10px] text-slate-500">
+                {applyScope === 'all'
+                  ? '모든 방 적용'
+                  : selectedRoom
+                    ? `${selectedRoom.name} 적용`
+                    : '방을 먼저 클릭해'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {FLOOR_MATERIALS.map((fm) => {
+                const isCurrent = selectedRoom?.floorMaterialId === fm.id;
+                return (
+                  <button
+                    key={fm.id}
+                    type="button"
+                    onClick={() => {
+                      if (applyScope === 'all') {
+                        applyFloorMaterialToAll(fm.id);
+                      } else if (selectedRoom) {
+                        updateRoom(selectedRoom.id, { floorMaterialId: fm.id });
+                      } else {
+                        applyFloorMaterialToAll(fm.id);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[10px] transition ${
+                      isCurrent
+                        ? 'border-emerald-400 bg-emerald-950/50 text-white'
+                        : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-sm border border-slate-500 shrink-0"
+                      style={{ backgroundColor: fm.baseColor }}
+                    />
+                    <span className="truncate">{fm.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </section>
 
         {/* 밑그림 이미지 설정 */}
