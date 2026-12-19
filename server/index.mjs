@@ -1,5 +1,12 @@
 import 'dotenv/config';
 import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DIST_DIR = path.resolve(__dirname, '../dist');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -628,6 +635,15 @@ Output a single high-resolution photorealistic interior photograph.`;
     });
   }
 });
+
+// 프로덕션 배포(Render 등): 빌드된 dist 정적 파일 서빙
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+}
 
 app.listen(PORT, () => {
   console.log(`[3D 인테리어 에디터 AI 서버] http://localhost:${PORT} 실행 중`);

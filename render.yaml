@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: 3d-interior-editor
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-pro-preview
+      - key: GEMINI_THINKING_LEVEL
+        value: HIGH
+      - key: GEMINI_IMAGE_MODEL
+        value: gemini-3.1-flash-image
+      - key: DAILY_RENDER_LIMIT
+        value: 30
+      - key: ACCESS_PIN
+        value: ""
