@@ -11,6 +11,7 @@ import {
   Sun,
   Palette,
   RotateCw,
+  FlipHorizontal2,
   Copy,
   AlertTriangle,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import {
 import {
   FURNITURE_COLORS,
   FURNITURE_MATERIALS,
+  getFurnitureMinElevationMm,
   isFurnitureResizable,
 } from '../data/furnitureCatalog';
 import { evaluateFurnitureClearance } from '../utils/clearance';
@@ -57,6 +59,7 @@ export const InspectorPanel: React.FC = () => {
     setLightingIntensity,
     updateFurniture,
     rotateFurniture,
+    toggleFlipFurniture,
     duplicateFurniture,
     deleteFurniture,
   } = useFloorPlanStore();
@@ -593,35 +596,43 @@ export const InspectorPanel: React.FC = () => {
             )}
 
             <label className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-              <span>바닥에서 띄운 높이 (벽걸이/상부장)</span>
+              <span>
+                바닥에서 띄운 높이
+                {getFurnitureMinElevationMm(selectedFurniture.category) > 0 && (
+                  <b className="text-amber-300 ml-1">(상단 전용)</b>
+                )}
+              </span>
               <div className="flex items-center gap-1">
                 <input
                   type="number"
                   step={50}
-                  min={0}
+                  min={getFurnitureMinElevationMm(selectedFurniture.category)}
                   max={2200}
                   value={selectedFurniture.position.z}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const minZ = getFurnitureMinElevationMm(selectedFurniture.category);
                     updateFurniture(selectedFurniture.id, {
                       position: {
                         ...selectedFurniture.position,
-                        z: Math.max(0, Math.min(2200, Number(e.target.value) || 0)),
+                        z: Math.max(minZ, Math.min(2200, Number(e.target.value) || minZ)),
                       },
-                    })
-                  }
+                    });
+                  }}
                   className="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-right text-white"
                 />
                 <span>mm</span>
               </div>
             </label>
 
-            {/* 회전 (15도 / 90도 단위) */}
-            <div className="space-y-1">
+            {/* 회전 (15도 / 90도 단위) & 좌우 반전 */}
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span className="flex items-center gap-1">
-                  <RotateCw className="w-3 h-3" /> 회전 각도
+                  <RotateCw className="w-3 h-3" /> 회전 · 반전
                 </span>
-                <span className="font-mono text-white">{selectedFurniture.rotationDeg}°</span>
+                <span className="font-mono text-white">
+                  {selectedFurniture.rotationDeg}°{selectedFurniture.flippedX ? ' (반전됨)' : ''}
+                </span>
               </div>
               <div className="grid grid-cols-4 gap-1">
                 {[-90, -15, 15, 90].map((deg) => (
@@ -635,6 +646,18 @@ export const InspectorPanel: React.FC = () => {
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => toggleFlipFurniture(selectedFurniture.id)}
+                className={`w-full flex items-center justify-center gap-1.5 py-1.5 rounded border text-[11px] font-semibold transition ${
+                  selectedFurniture.flippedX
+                    ? 'bg-sky-600/30 border-sky-400 text-sky-200'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                }`}
+              >
+                <FlipHorizontal2 className="w-3.5 h-3.5" />
+                좌우 반전 {selectedFurniture.category === 'sofa_l' ? '(L자 카우치 방향)' : ''}
+              </button>
             </div>
 
             {/* 색상 & 재질 */}

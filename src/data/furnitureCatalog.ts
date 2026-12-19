@@ -5,8 +5,10 @@ export interface FurniturePreset {
   name: string;
   group: '거실·침실' | '주방·다이닝' | '화장실·욕실' | '수납·서재·기타';
   dimensionsMm: { width: number; depth: number; height: number };
-  /** 바닥으로부터 띄우는 높이 (mm, 벽 돌출장·욕실 거울용) */
+  /** 바닥으로부터 띄우는 높이 (mm, 벽 돌출장·욕실 거울·주방 상부장용) */
   elevationMm?: number;
+  /** 최소 설치 높이 (mm, 주방 상부장처럼 위쪽에만 부착되어야 하는 가구 제한용) */
+  minElevationMm?: number;
   /** 마우스 크기 조절 가능 여부 (기본 true, 양변기만 false) */
   resizable?: boolean;
   color: string;
@@ -79,6 +81,26 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#f1f3f5',
     material: 'white',
     shortIcon: '🍳',
+  },
+  {
+    category: 'kitchen_sink',
+    name: '주방 싱크대 (하부장)',
+    group: '주방·다이닝',
+    dimensionsMm: { width: 2400, depth: 650, height: 860 },
+    color: '#f3f1ec',
+    material: 'white',
+    shortIcon: '🚰',
+  },
+  {
+    category: 'kitchen_upper_cabinet',
+    name: '주방 상부장',
+    group: '주방·다이닝',
+    dimensionsMm: { width: 2400, depth: 350, height: 700 },
+    elevationMm: 1450,
+    minElevationMm: 1350,
+    color: '#f7f5f0',
+    material: 'white',
+    shortIcon: '🗄',
   },
   {
     category: 'refrigerator',
@@ -216,6 +238,11 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
 export function isFurnitureResizable(category: FurnitureCategory): boolean {
   const preset = FURNITURE_CATALOG.find((c) => c.category === category);
   return preset?.resizable !== false;
+}
+
+export function getFurnitureMinElevationMm(category: FurnitureCategory): number {
+  const preset = FURNITURE_CATALOG.find((c) => c.category === category);
+  return preset?.minElevationMm ?? 0;
 }
 
 export const FURNITURE_COLORS = [

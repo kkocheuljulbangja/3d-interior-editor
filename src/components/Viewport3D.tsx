@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Camera, Compass, Eye, Layers } from 'lucide-react';
@@ -478,7 +479,10 @@ const RoomFloorAndCeiling3D: React.FC<{
 };
 
 /** 부드러운 카메라 이동 + 창 폭 변화 시 시야각(FOV) 자동 보정 */
-const CameraRig: React.FC<{ defaultCenter: [number, number, number] }> = ({ defaultCenter }) => {
+const CameraRig: React.FC<{
+  defaultCenter: [number, number, number];
+  controlsEnabled: boolean;
+}> = ({ defaultCenter, controlsEnabled }) => {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const { camera, size } = useThree();
   const cameraRequest = useFloorPlanStore((s) => s.cameraRequest);
@@ -537,6 +541,7 @@ const CameraRig: React.FC<{ defaultCenter: [number, number, number] }> = ({ defa
   return (
     <OrbitControls
       ref={controlsRef}
+      enabled={controlsEnabled}
       target={defaultCenter}
       makeDefault
       maxPolarAngle={cameraMode === 'eye_level' ? Math.PI * 0.65 : Math.PI / 2 - 0.04}
@@ -564,6 +569,8 @@ export const Viewport3D: React.FC = () => {
     deleteOpening,
     deleteRoom,
     deleteFurniture,
+    pushHistorySnapshot,
+    updateFurnitureLive,
     toggleShowCeiling,
     focusOverviewCamera,
     focusRoomCamera,
@@ -572,6 +579,35 @@ export const Viewport3D: React.FC = () => {
   } = useFloorPlanStore();
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+  // 3D 화면 가구 직접 드래그 이동 상태
+  const [dragging3D, setDragging3D] = useState<{
+    id: string;
+    offsetXMm: number;
+    offsetYMm: number;
+    zMm: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!dragging3D) return;
+    const stopDrag = () => setDragging3D(null);
+    window.addEventListener('pointerup', stopDrag);
+    return () => window.removeEventListener('pointerup', stopDrag);
+  }, [dragging3D]);
+
+  const handle3DFurnitureDragStart = (itemId: string, e: ThreeEvent<PointerEvent>) => {
+    if (activeTool === 'eraser') return;
+    const item = project.furniture.find((f) => f.id === itemId);
+    if (!item) return;
+    setSelection({ type: 'furniture', id: item.id });
+    pushHistorySnapshot();
+    setDragging3D({
+      id: item.id,
+      offsetXMm: e.point.x * 1000 - item.position.x,
+      offsetYMm: e.point.z * 1000 - item.position.y,
+      zMm: item.position.z,
+    });
+  };
 
   const handleCaptureSnapshot = () => {
     // 선택 와이어프레임이 스냅샷에 찍히지 않도록 잠시 해제한 뒤 다음 프레임에 캡처
@@ -788,10 +824,34 @@ export const Viewport3D: React.FC = () => {
               if (activeTool === 'eraser') deleteFurniture(item.id);
               else setSelection({ type: 'furniture', id: item.id });
             }}
+            onDragStart={(e) => handle3DFurnitureDragStart(item.id, e)}
           />
         ))}
 
-        <CameraRig defaultCenter={center} />
+        {/* 3D 가구 드래그 이동용 투명 바닥 평면 */}
+        {dragging3D && (
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[center[0], dragging3D.zMm * MM_TO_M + 0.02, center[2]]}
+            onPointerMove={(e) => {
+              e.stopPropagation();
+              const nextX = Math.round((e.point.x * 1000 - dragging3D.offsetXMm) / 25) * 25;
+              const nextY = Math.round((e.point.z * 1000 - dragging3D.offsetYMm) / 25) * 25;
+              updateFurnitureLive(dragging3D.id, {
+                position: { x: nextX, y: nextY, z: dragging3D.zMm },
+              });
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              setDragging3D(null);
+            }}
+          >
+            <planeGeometry args={[120, 120]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        )}
+
+        <CameraRig defaultCenter={center} controlsEnabled={!dragging3D} />
       </Canvas>
     </div>
   );

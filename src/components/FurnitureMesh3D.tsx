@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
 import type { FurnitureItem } from '../types/floorplan';
 
 const MM_TO_M = 0.001;
@@ -24,7 +25,8 @@ export const FurnitureMesh3D: React.FC<{
   selected: boolean;
   hasConflict: boolean;
   onSelect: () => void;
-}> = ({ item, selected, hasConflict, onSelect }) => {
+  onDragStart?: (e: ThreeEvent<PointerEvent>) => void;
+}> = ({ item, selected, hasConflict, onSelect, onDragStart }) => {
   const w = item.dimensionsMm.width * MM_TO_M;
   const d = item.dimensionsMm.depth * MM_TO_M;
   const h = item.dimensionsMm.height * MM_TO_M;
@@ -98,7 +100,8 @@ export const FurnitureMesh3D: React.FC<{
           </group>
         );
 
-      case 'sofa_l':
+      case 'sofa_l': {
+        const chaiseX = item.flippedX ? -w * 0.32 : w * 0.32;
         return (
           <group>
             {/* 메인 가로 좌석 */}
@@ -111,13 +114,14 @@ export const FurnitureMesh3D: React.FC<{
               <boxGeometry args={[w, h * 0.86, 0.26]} />
               <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
-            {/* L자 카우치 돌출부 */}
-            <mesh position={[w * 0.32, h * 0.25, d * 0.18]}>
+            {/* L자 카우치 돌출부 (좌우 반전 지원) */}
+            <mesh position={[chaiseX, h * 0.25, d * 0.18]}>
               <boxGeometry args={[w * 0.36, h * 0.42, d * 0.64]} />
               <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
           </group>
         );
+      }
 
       case 'recliner':
         return (
@@ -211,6 +215,69 @@ export const FurnitureMesh3D: React.FC<{
             </mesh>
           </group>
         );
+
+      case 'kitchen_sink': {
+        const sinkX = item.flippedX ? w * 0.24 : -w * 0.24;
+        const cookX = item.flippedX ? -w * 0.24 : w * 0.24;
+        return (
+          <group>
+            {/* 싱크대 하부장 본체 */}
+            <mesh position={[0, h * 0.46, 0]}>
+              <boxGeometry args={[w, h * 0.92, d * 0.94]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 인조대리석 상판 */}
+            <mesh position={[0, h - 0.03, 0]}>
+              <boxGeometry args={[w + 0.02, 0.06, d]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.28} />
+            </mesh>
+            {/* 스테인리스 개수대 싱크볼 */}
+            <mesh position={[sinkX, h + 0.004, 0.02]}>
+              <boxGeometry args={[Math.min(0.75, w * 0.32), 0.02, d * 0.66]} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.75} roughness={0.25} />
+            </mesh>
+            {/* 싱크대 수전 */}
+            <mesh position={[sinkX, h + 0.14, -d * 0.34]}>
+              <cylinderGeometry args={[0.018, 0.022, 0.26, 12]} />
+              <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.2} />
+            </mesh>
+            {/* 인덕션 쿡탑 */}
+            <mesh position={[cookX, h + 0.005, 0]}>
+              <boxGeometry args={[Math.min(0.62, w * 0.28), 0.015, d * 0.68]} />
+              <meshStandardMaterial color="#1e293b" roughness={0.18} metalness={0.3} />
+            </mesh>
+          </group>
+        );
+      }
+
+      case 'kitchen_upper_cabinet': {
+        const doorCount = Math.max(2, Math.round(w / 0.6));
+        return (
+          <group>
+            {/* 주방 상부장 본체 */}
+            <mesh position={[0, h / 2, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+            {/* 상부장 문짝 분할선 */}
+            {Array.from({ length: doorCount - 1 }).map((_, idx) => {
+              const frac = (idx + 1) / doorCount;
+              const mx = -w / 2 + frac * w;
+              return (
+                <mesh key={idx} position={[mx, h / 2, d / 2 + 0.005]}>
+                  <boxGeometry args={[0.012, h * 0.94, 0.01]} />
+                  <meshStandardMaterial color="#94a3b8" />
+                </mesh>
+              );
+            })}
+            {/* 하단 간접 LED 라인 */}
+            <mesh position={[0, 0.01, -d * 0.15]}>
+              <boxGeometry args={[w * 0.94, 0.015, 0.04]} />
+              <meshBasicMaterial color="#fef3c7" />
+            </mesh>
+          </group>
+        );
+      }
 
       case 'refrigerator':
         return (
@@ -494,7 +561,17 @@ export const FurnitureMesh3D: React.FC<{
   };
 
   return (
-    <group position={[x, 0.01 + yElev, z]} rotation={[0, rotY, 0]} onClick={handleClick}>
+    <group
+      position={[x, 0.01 + yElev, z]}
+      rotation={[0, rotY, 0]}
+      onClick={handleClick}
+      onPointerDown={(e) => {
+        if (onDragStart && e.button === 0) {
+          e.stopPropagation();
+          onDragStart(e);
+        }
+      }}
+    >
       {renderShape()}
 
       {/* 선택 또는 방문 간섭 경고 외곽 가이드 */}

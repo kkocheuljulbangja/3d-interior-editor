@@ -18,7 +18,7 @@ import type {
   WindowStyle,
 } from '../types/floorplan';
 import { getPresetForOpening } from '../data/openingCatalog';
-import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, getFurnitureMinElevationMm } from '../data/furnitureCatalog';
 import type { LightingPreset } from '../data/materialCatalog';
 
 export type CameraMode = 'orbit' | 'eye_level';
@@ -135,6 +135,7 @@ interface FloorPlanStore {
     patch: Partial<Omit<FurnitureItem, 'id' | 'category'>>
   ) => void;
   rotateFurniture: (id: string, deltaDeg: number) => void;
+  toggleFlipFurniture: (id: string) => void;
   duplicateFurniture: (id: string) => string | null;
   deleteFurniture: (id: string) => void;
   saveLayoutSlot: (slot: LayoutSlotKey) => void;
@@ -873,7 +874,15 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
       history: [...s.history.slice(-19), cloneProject(s.project)],
       project: {
         ...s.project,
-        furniture: s.project.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+        furniture: s.project.furniture.map((f) => {
+          if (f.id !== id) return f;
+          const merged = { ...f, ...patch };
+          const minZ = getFurnitureMinElevationMm(f.category);
+          if (merged.position.z < minZ) {
+            merged.position = { ...merged.position, z: minZ };
+          }
+          return merged;
+        }),
       },
     })),
 
@@ -881,7 +890,15 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     set((s) => ({
       project: {
         ...s.project,
-        furniture: s.project.furniture.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+        furniture: s.project.furniture.map((f) => {
+          if (f.id !== id) return f;
+          const merged = { ...f, ...patch };
+          const minZ = getFurnitureMinElevationMm(f.category);
+          if (merged.position.z < minZ) {
+            merged.position = { ...merged.position, z: minZ };
+          }
+          return merged;
+        }),
       },
     })),
 
@@ -894,6 +911,17 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
           f.id === id
             ? { ...f, rotationDeg: ((f.rotationDeg + deltaDeg) % 360 + 360) % 360 }
             : f
+        ),
+      },
+    })),
+
+  toggleFlipFurniture: (id) =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        furniture: s.project.furniture.map((f) =>
+          f.id === id ? { ...f, flippedX: !f.flippedX } : f
         ),
       },
     })),

@@ -62,6 +62,8 @@ export type FurnitureCategory =
   | 'tv_stand'
   | 'dining_table'
   | 'kitchen_island'
+  | 'kitchen_sink'
+  | 'kitchen_upper_cabinet'
   | 'refrigerator'
   | 'wardrobe'
   | 'dresser'
@@ -83,6 +85,8 @@ export interface FurnitureItem {
   name: string;
   position: { x: number; y: number; z: number };
   rotationDeg: number;
+  /** L자 소파 등 좌우 반전 여부 */
+  flippedX?: boolean;
   dimensionsMm: { width: number; depth: number; height: number };
   color: string;
   material: 'wood' | 'fabric' | 'leather' | 'white' | 'metal';

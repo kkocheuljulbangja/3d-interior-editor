@@ -24,7 +24,7 @@ import {
   getConflictingFurnitureIds,
   isPointInFurniture,
 } from '../utils/clearance';
-import { Check, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, FlipHorizontal2, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 const FLOOR_FILL_MAP: Record<string, string> = {
   'beige-porcelain': 'rgba(226, 214, 196, 0.25)',
@@ -99,6 +99,7 @@ export const Canvas2D: React.FC = () => {
     updateOpeningLive,
     updateFurnitureLive,
     rotateFurniture,
+    toggleFlipFurniture,
     addRoom,
     applyCalibration,
   } = useFloorPlanStore();
@@ -794,13 +795,22 @@ export const Canvas2D: React.FC = () => {
         {selectionLabel && (
           <div className="pointer-events-auto flex items-center gap-1.5">
             {selectedFurnitureItem && (
-              <button
-                type="button"
-                onClick={() => rotateFurniture(selectedFurnitureItem.id, 90)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-lg"
-              >
-                <RotateCw className="w-3.5 h-3.5" /> 90° 회전
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => rotateFurniture(selectedFurnitureItem.id, 90)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-lg"
+                >
+                  <RotateCw className="w-3.5 h-3.5" /> 90° 회전
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleFlipFurniture(selectedFurnitureItem.id)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white shadow-lg"
+                >
+                  <FlipHorizontal2 className="w-3.5 h-3.5" /> 좌우 반전
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -1342,6 +1352,20 @@ export const Canvas2D: React.FC = () => {
                   stroke={hasConflict ? '#ef4444' : isSel ? '#38bdf8' : '#1e293b'}
                   strokeWidth={(hasConflict || isSel ? 3.5 : 2) / scale}
                 />
+                {/* L자 소파 카우치 방향 2D 시각 표시 */}
+                {item.category === 'sofa_l' && (
+                  <rect
+                    x={item.flippedX ? -w / 2 : w * 0.14}
+                    y={-d * 0.1}
+                    width={w * 0.36}
+                    height={d * 0.6}
+                    rx={30}
+                    fill="rgba(15, 23, 42, 0.18)"
+                    stroke="#0f172a"
+                    strokeWidth={1.5 / scale}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
                 {/* 가구 정면 방향 표시선 */}
                 <line
                   x1={-w * 0.28}
