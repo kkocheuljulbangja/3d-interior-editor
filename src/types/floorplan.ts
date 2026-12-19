@@ -40,6 +40,10 @@ export interface Wall {
   end: Point2D;
   thicknessMm: number;
   materialId: string;
+  /** 벽 앞면(+Z) 개별 벽지 ID (미지정 시 materialId 사용) */
+  materialIdFront?: string;
+  /** 벽 뒷면(-Z) 개별 벽지 ID (미지정 시 materialId 사용) */
+  materialIdBack?: string;
   openings: Opening[];
 }
 
@@ -121,7 +125,7 @@ export type EditorTool =
   | 'calibrate';
 
 export type SelectionTarget =
-  | { type: 'wall'; id: string }
+  | { type: 'wall'; id: string; side?: 'front' | 'back' | 'both' }
   | { type: 'room'; id: string }
   | { type: 'opening'; wallId: string; openingId: string }
   | { type: 'furniture'; id: string }

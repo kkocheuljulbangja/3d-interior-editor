@@ -261,13 +261,15 @@ const WallMesh3D: React.FC<{
   wall: Wall;
   ceilingHeightMm: number;
   selectedWall: boolean;
+  selectedWallSide?: 'front' | 'back' | 'both';
   selectedOpeningId: string | null;
-  onSelectWall: () => void;
+  onSelectWall: (side: 'front' | 'back' | 'both') => void;
   onSelectOpening: (openingId: string) => void;
 }> = ({
   wall,
   ceilingHeightMm,
   selectedWall,
+  selectedWallSide,
   selectedOpeningId,
   onSelectWall,
   onSelectOpening,
@@ -331,8 +333,19 @@ const WallMesh3D: React.FC<{
       };
     }, [wall, ceilingHeightMm]);
 
-  const wallMat = getWallMaterial(wall.materialId);
-  const wallColor = selectedWall ? '#c4b5fd' : wallMat.color;
+  const baseMat = getWallMaterial(wall.materialId);
+  const frontMat = getWallMaterial(wall.materialIdFront ?? wall.materialId);
+  const backMat = getWallMaterial(wall.materialIdBack ?? wall.materialId);
+
+  const frontColor =
+    selectedWall && (selectedWallSide === 'front' || selectedWallSide === 'both' || !selectedWallSide)
+      ? '#c4b5fd'
+      : frontMat.color;
+  const backColor =
+    selectedWall && (selectedWallSide === 'back' || selectedWallSide === 'both' || !selectedWallSide)
+      ? '#c4b5fd'
+      : backMat.color;
+  const edgeColor = selectedWall ? '#ddd6fe' : baseMat.color;
 
   return (
     <group position={[midX, 0, midZ]} rotation={[0, angleY, 0]}>
@@ -342,11 +355,20 @@ const WallMesh3D: React.FC<{
           position={[seg.x, seg.y, 0]}
           onClick={(e) => {
             e.stopPropagation();
-            onSelectWall();
+            const nz = e.face?.normal?.z ?? 0;
+            const clickedSide: 'front' | 'back' | 'both' =
+              nz > 0.5 ? 'front' : nz < -0.5 ? 'back' : 'both';
+            onSelectWall(clickedSide);
           }}
         >
           <boxGeometry args={[seg.w, seg.h, thicknessM]} />
-          <meshStandardMaterial color={wallColor} roughness={wallMat.roughness} />
+          {/* BoxGeometry 6면: 0:+X, 1:-X, 2:+Y(상단), 3:-Y(하단), 4:+Z(앞면), 5:-Z(뒷면) */}
+          <meshStandardMaterial attach="material-0" color={edgeColor} roughness={baseMat.roughness} />
+          <meshStandardMaterial attach="material-1" color={edgeColor} roughness={baseMat.roughness} />
+          <meshStandardMaterial attach="material-2" color={edgeColor} roughness={baseMat.roughness} />
+          <meshStandardMaterial attach="material-3" color={edgeColor} roughness={baseMat.roughness} />
+          <meshStandardMaterial attach="material-4" color={frontColor} roughness={frontMat.roughness} />
+          <meshStandardMaterial attach="material-5" color={backColor} roughness={backMat.roughness} />
         </mesh>
       ))}
 
@@ -735,14 +757,19 @@ export const Viewport3D: React.FC = () => {
             wall={wall}
             ceilingHeightMm={project.meta.ceilingHeightMm}
             selectedWall={selection?.type === 'wall' && selection.id === wall.id}
+            selectedWallSide={
+              selection?.type === 'wall' && selection.id === wall.id
+                ? selection.side ?? 'both'
+                : undefined
+            }
             selectedOpeningId={
               selection?.type === 'opening' && selection.wallId === wall.id
                 ? selection.openingId
                 : null
             }
-            onSelectWall={() => {
+            onSelectWall={(side) => {
               if (activeTool === 'eraser') deleteWall(wall.id);
-              else setSelection({ type: 'wall', id: wall.id });
+              else setSelection({ type: 'wall', id: wall.id, side });
             }}
             onSelectOpening={(openingId) => {
               if (activeTool === 'eraser') deleteOpening(wall.id, openingId);

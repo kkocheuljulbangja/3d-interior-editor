@@ -55,15 +55,13 @@ export const InspectorPanel: React.FC = () => {
     clearAiError,
     setLightingPreset,
     setLightingIntensity,
-    applyWallMaterialToAll,
-    applyFloorMaterialToAll,
     updateFurniture,
     rotateFurniture,
     duplicateFurniture,
     deleteFurniture,
   } = useFloorPlanStore();
 
-  const [applyScope, setApplyScope] = useState<'all' | 'selected'>('all');
+  const [materialHint, setMaterialHint] = useState<string | null>(null);
 
   const selectedWall =
     selection?.type === 'wall'
@@ -71,6 +69,9 @@ export const InspectorPanel: React.FC = () => {
       : selection?.type === 'opening'
         ? project.walls.find((w) => w.id === selection.wallId)
         : null;
+
+  const selectedWallSide: 'front' | 'back' | 'both' =
+    selection?.type === 'wall' ? selection.side ?? 'both' : 'both';
 
   const selectedOpening =
     selection?.type === 'opening' && selectedWall
@@ -205,38 +206,30 @@ export const InspectorPanel: React.FC = () => {
           )}
         </section>
 
-        {/* ★ 2단계: 마감재(벽지·바닥재) & 조명 시뮬레이터 */}
+        {/* ★ 2단계: 마감재(벽면 개별 벽지 · 공간별 바닥재) & 조명 시뮬레이터 */}
         <section className="bg-slate-950/75 border border-slate-800 rounded-lg p-3 space-y-3">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
               <Palette className="w-3.5 h-3.5" />
               마감재 · 조명 시뮬레이터
             </span>
-            <div className="flex rounded-md overflow-hidden border border-slate-700 text-[10px]">
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-950/80 border border-violet-500/40 text-violet-200">
+              개별 적용 모드
+            </span>
+          </div>
+
+          {materialHint && (
+            <div className="bg-amber-950/60 border border-amber-500/40 rounded px-2 py-1.5 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+              <span>{materialHint}</span>
               <button
                 type="button"
-                onClick={() => setApplyScope('all')}
-                className={`px-2 py-0.5 font-semibold ${
-                  applyScope === 'all'
-                    ? 'bg-violet-600 text-white'
-                    : 'bg-slate-900 text-slate-400 hover:text-white'
-                }`}
+                onClick={() => setMaterialHint(null)}
+                className="text-[10px] underline shrink-0"
               >
-                집 전체
-              </button>
-              <button
-                type="button"
-                onClick={() => setApplyScope('selected')}
-                className={`px-2 py-0.5 font-semibold ${
-                  applyScope === 'selected'
-                    ? 'bg-violet-600 text-white'
-                    : 'bg-slate-900 text-slate-400 hover:text-white'
-                }`}
-              >
-                선택만
+                닫기
               </button>
             </div>
-          </div>
+          )}
 
           {/* 조명 색온도 & 밝기 */}
           <div className="space-y-1.5">
@@ -275,32 +268,78 @@ export const InspectorPanel: React.FC = () => {
             />
           </div>
 
-          {/* 벽지 팔레트 */}
+          {/* 벽면별 개별 벽지 팔레트 (앞면 / 뒷면 / 양면) */}
           <div className="space-y-1.5">
-            <div className="text-[11px] text-slate-400 flex justify-between">
-              <span>벽지 교체</span>
-              <span className="text-[10px] text-slate-500">
-                {applyScope === 'all'
-                  ? '모든 벽 적용'
-                  : selectedWall
-                    ? '선택된 벽 적용'
-                    : '벽을 먼저 클릭해'}
+            <div className="text-[11px] text-slate-300 flex items-center justify-between">
+              <span className="font-semibold">벽면 벽지 교체</span>
+              <span className="text-[10px] text-violet-300">
+                {selectedWall
+                  ? selectedWallSide === 'front'
+                    ? '선택된 벽 · 앞면만'
+                    : selectedWallSide === 'back'
+                      ? '선택된 벽 · 뒷면만'
+                      : '선택된 벽 · 양면'
+                  : '3D/2D에서 벽면 클릭'}
               </span>
             </div>
+
+            {selectedWall && (
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'front', label: '앞면만' },
+                    { id: 'back', label: '뒷면만' },
+                    { id: 'both', label: '양면' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      setSelection({ type: 'wall', id: selectedWall.id, side: opt.id })
+                    }
+                    className={`py-0.5 rounded text-[10px] font-semibold border transition ${
+                      selectedWallSide === opt.id
+                        ? 'bg-violet-600 border-violet-400 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-1.5">
               {WALL_MATERIALS.map((wm) => {
-                const isCurrent = selectedWall?.materialId === wm.id;
+                const currentWallMatId = selectedWall
+                  ? selectedWallSide === 'front'
+                    ? selectedWall.materialIdFront ?? selectedWall.materialId
+                    : selectedWallSide === 'back'
+                      ? selectedWall.materialIdBack ?? selectedWall.materialId
+                      : selectedWall.materialId
+                  : null;
+                const isCurrent = currentWallMatId === wm.id;
                 return (
                   <button
                     key={wm.id}
                     type="button"
                     onClick={() => {
-                      if (applyScope === 'all') {
-                        applyWallMaterialToAll(wm.id);
-                      } else if (selectedWall) {
-                        updateWall(selectedWall.id, { materialId: wm.id });
+                      if (!selectedWall) {
+                        setMaterialHint('먼저 3D나 2D 화면에서 벽지를 바꿀 벽면을 클릭해 줘!');
+                        return;
+                      }
+                      setMaterialHint(null);
+                      if (selectedWallSide === 'front') {
+                        updateWall(selectedWall.id, { materialIdFront: wm.id });
+                      } else if (selectedWallSide === 'back') {
+                        updateWall(selectedWall.id, { materialIdBack: wm.id });
                       } else {
-                        applyWallMaterialToAll(wm.id);
+                        updateWall(selectedWall.id, {
+                          materialId: wm.id,
+                          materialIdFront: wm.id,
+                          materialIdBack: wm.id,
+                        });
                       }
                     }}
                     className={`flex items-center gap-1.5 px-1.5 py-1 rounded border text-[10px] transition ${
@@ -320,16 +359,14 @@ export const InspectorPanel: React.FC = () => {
             </div>
           </div>
 
-          {/* 바닥재 팔레트 */}
+          {/* 공간(방)별 개별 바닥재 팔레트 */}
           <div className="space-y-1.5">
-            <div className="text-[11px] text-slate-400 flex justify-between">
-              <span>바닥재 교체</span>
-              <span className="text-[10px] text-slate-500">
-                {applyScope === 'all'
-                  ? '모든 방 적용'
-                  : selectedRoom
-                    ? `${selectedRoom.name} 적용`
-                    : '방을 먼저 클릭해'}
+            <div className="text-[11px] text-slate-300 flex items-center justify-between">
+              <span className="font-semibold">공간별 바닥재 교체</span>
+              <span className="text-[10px] text-emerald-300">
+                {selectedRoom
+                  ? `${selectedRoom.name.replace(/\s*\(추정\)/g, '')}만 적용`
+                  : '바꿀 방 바닥 클릭'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -340,13 +377,12 @@ export const InspectorPanel: React.FC = () => {
                     key={fm.id}
                     type="button"
                     onClick={() => {
-                      if (applyScope === 'all') {
-                        applyFloorMaterialToAll(fm.id);
-                      } else if (selectedRoom) {
-                        updateRoom(selectedRoom.id, { floorMaterialId: fm.id });
-                      } else {
-                        applyFloorMaterialToAll(fm.id);
+                      if (!selectedRoom) {
+                        setMaterialHint('먼저 3D나 2D 화면에서 바닥재를 바꿀 방 바닥을 클릭해 줘!');
+                        return;
                       }
+                      setMaterialHint(null);
+                      updateRoom(selectedRoom.id, { floorMaterialId: fm.id });
                     }}
                     className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[10px] transition ${
                       isCurrent
