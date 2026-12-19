@@ -79,7 +79,9 @@ interface FloorPlanStore {
     offsetMm: number,
     options?: { style?: OpeningStyle; widthMm?: number }
   ) => string;
+  pushHistorySnapshot: () => void;
   updateOpening: (wallId: string, openingId: string, patch: Partial<Omit<Opening, 'id'>>) => void;
+  updateOpeningLive: (wallId: string, openingId: string, patch: Partial<Omit<Opening, 'id'>>) => void;
   deleteOpening: (wallId: string, openingId: string) => void;
 
   // 방(다각형) CRUD
@@ -481,9 +483,31 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     return id;
   },
 
+  pushHistorySnapshot: () =>
+    set((s) => ({
+      history: [...s.history.slice(-19), cloneProject(s.project)],
+    })),
+
   updateOpening: (wallId, openingId, patch) =>
     set((s) => ({
       history: [...s.history.slice(-19), cloneProject(s.project)],
+      project: {
+        ...s.project,
+        walls: s.project.walls.map((w) =>
+          w.id === wallId
+            ? {
+                ...w,
+                openings: w.openings.map((op) =>
+                  op.id === openingId ? { ...op, ...patch } : op
+                ),
+              }
+            : w
+        ),
+      },
+    })),
+
+  updateOpeningLive: (wallId, openingId, patch) =>
+    set((s) => ({
       project: {
         ...s.project,
         walls: s.project.walls.map((w) =>

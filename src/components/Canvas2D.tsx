@@ -33,6 +33,16 @@ interface OpeningDragState {
   currentOffsetMm: number;
 }
 
+interface OpeningEditDragState {
+  wallId: string;
+  openingId: string;
+  mode: 'move' | 'resize-start' | 'resize-end';
+  /** 드래그 시작 시점의 고정 반대쪽 끝점(mm) 또는 중심 오프셋 차이 */
+  anchorEdgeMm: number;
+  grabDeltaMm: number;
+  originalWidthMm: number;
+}
+
 export const Canvas2D: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -54,6 +64,8 @@ export const Canvas2D: React.FC = () => {
     deleteRoom,
     addWall,
     addOpening,
+    pushHistorySnapshot,
+    updateOpeningLive,
     addRoom,
     applyCalibration,
   } = useFloorPlanStore();
@@ -72,6 +84,7 @@ export const Canvas2D: React.FC = () => {
   const [calibInputMm, setCalibInputMm] = useState('4800');
   const [shiftPressed, setShiftPressed] = useState(false);
   const [openingDrag, setOpeningDrag] = useState<OpeningDragState | null>(null);
+  const [openingEditDrag, setOpeningEditDrag] = useState<OpeningEditDragState | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -84,6 +97,7 @@ export const Canvas2D: React.FC = () => {
         setRoomPoints([]);
         setCalibPoints([]);
         setOpeningDrag(null);
+        setOpeningEditDrag(null);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingInput) {
         e.preventDefault();
@@ -107,6 +121,7 @@ export const Canvas2D: React.FC = () => {
     setRoomPoints([]);
     setCalibPoints([]);
     setOpeningDrag(null);
+    setOpeningEditDrag(null);
   }, [activeTool]);
 
   const screenToMm = (clientX: number, clientY: number): Point2D => {
@@ -319,6 +334,55 @@ export const Canvas2D: React.FC = () => {
 
     const raw = screenToMm(e.clientX, e.clientY);
 
+    // 문/창문 핸들 드래그 편집 중 (양끝 크기 조절 / 가운데 위치 이동)
+    if (openingEditDrag) {
+      const targetWall = project.walls.find((w) => w.id === openingEditDrag.wallId);
+      if (targetWall) {
+        const wLen = wallLengthMm(targetWall);
+        const proj = projectPointOnWall(raw, targetWall);
+        const MARGIN = 40;
+        const MIN_W = 350;
+        const SNAP = 25;
+        const snapVal = (v: number) => Math.round(v / SNAP) * SNAP;
+
+        if (openingEditDrag.mode === 'move') {
+          const halfW = openingEditDrag.originalWidthMm / 2;
+          const nextOffset = Math.max(
+            halfW + MARGIN,
+            Math.min(wLen - halfW - MARGIN, snapVal(proj.offsetMm - openingEditDrag.grabDeltaMm))
+          );
+          updateOpeningLive(openingEditDrag.wallId, openingEditDrag.openingId, {
+            offsetMm: Math.round(nextOffset),
+          });
+        } else if (openingEditDrag.mode === 'resize-start') {
+          const rightEdge = openingEditDrag.anchorEdgeMm;
+          const leftEdge = Math.max(
+            MARGIN,
+            Math.min(rightEdge - MIN_W, snapVal(proj.offsetMm))
+          );
+          const nextWidth = Math.round(rightEdge - leftEdge);
+          const nextOffset = Math.round((leftEdge + rightEdge) / 2);
+          updateOpeningLive(openingEditDrag.wallId, openingEditDrag.openingId, {
+            widthMm: nextWidth,
+            offsetMm: nextOffset,
+          });
+        } else if (openingEditDrag.mode === 'resize-end') {
+          const leftEdge = openingEditDrag.anchorEdgeMm;
+          const rightEdge = Math.min(
+            wLen - MARGIN,
+            Math.max(leftEdge + MIN_W, snapVal(proj.offsetMm))
+          );
+          const nextWidth = Math.round(rightEdge - leftEdge);
+          const nextOffset = Math.round((leftEdge + rightEdge) / 2);
+          updateOpeningLive(openingEditDrag.wallId, openingEditDrag.openingId, {
+            widthMm: nextWidth,
+            offsetMm: nextOffset,
+          });
+        }
+      }
+      return;
+    }
+
     // 문/창문 드래그 중이면 해당 벽 위로 투영해서 실시간 폭 업데이트
     if (openingDrag) {
       const targetWall = project.walls.find((w) => w.id === openingDrag.wallId);
@@ -343,6 +407,10 @@ export const Canvas2D: React.FC = () => {
 
   const handleMouseUp = () => {
     setIsPanning(false);
+    if (openingEditDrag) {
+      setOpeningEditDrag(null);
+      return;
+    }
 
     if (openingDrag) {
       const targetWall = project.walls.find((w) => w.id === openingDrag.wallId);
@@ -880,19 +948,95 @@ export const Canvas2D: React.FC = () => {
                           style={{ pointerEvents: 'none' }}
                         />
                       )}
-                      {/* 선택 시 개구부 폭 표시 */}
+                      {/* 선택 시 개구부 폭 표시 + 양끝 크기 조절 / 센터 이동 핸들 */}
                       {isOpSelected && (
-                        <text
-                          x={(p1x + p2x) / 2 + nx * (22 / scale)}
-                          y={(p1y + p2y) / 2 + ny * (22 / scale)}
-                          textAnchor="middle"
-                          fill="#f9a8d4"
-                          fontSize={11 / scale}
-                          fontWeight="700"
-                          style={{ pointerEvents: 'none' }}
-                        >
-                          {preset.label} ({op.widthMm}mm)
-                        </text>
+                        <>
+                          <text
+                            x={(p1x + p2x) / 2 + nx * (26 / scale)}
+                            y={(p1y + p2y) / 2 + ny * (26 / scale)}
+                            textAnchor="middle"
+                            fill="#f9a8d4"
+                            fontSize={11.5 / scale}
+                            fontWeight="700"
+                            style={{ pointerEvents: 'none' }}
+                          >
+                            {preset.label} · 폭 {op.widthMm}mm
+                          </text>
+
+                          {/* 왼쪽 끝 크기 조절 핸들 */}
+                          <circle
+                            cx={p1x}
+                            cy={p1y}
+                            r={8 / scale}
+                            fill="#ffffff"
+                            stroke="#ec4899"
+                            strokeWidth={2.5 / scale}
+                            className="cursor-ew-resize"
+                            onMouseDown={(e) => {
+                              if (e.button !== 0) return;
+                              e.stopPropagation();
+                              pushHistorySnapshot();
+                              setOpeningEditDrag({
+                                wallId: wall.id,
+                                openingId: op.id,
+                                mode: 'resize-start',
+                                anchorEdgeMm: op.offsetMm + op.widthMm / 2,
+                                grabDeltaMm: 0,
+                                originalWidthMm: op.widthMm,
+                              });
+                            }}
+                          />
+
+                          {/* 오른쪽 끝 크기 조절 핸들 */}
+                          <circle
+                            cx={p2x}
+                            cy={p2y}
+                            r={8 / scale}
+                            fill="#ffffff"
+                            stroke="#ec4899"
+                            strokeWidth={2.5 / scale}
+                            className="cursor-ew-resize"
+                            onMouseDown={(e) => {
+                              if (e.button !== 0) return;
+                              e.stopPropagation();
+                              pushHistorySnapshot();
+                              setOpeningEditDrag({
+                                wallId: wall.id,
+                                openingId: op.id,
+                                mode: 'resize-end',
+                                anchorEdgeMm: op.offsetMm - op.widthMm / 2,
+                                grabDeltaMm: 0,
+                                originalWidthMm: op.widthMm,
+                              });
+                            }}
+                          />
+
+                          {/* 가운데 센터 위치 이동 핸들 */}
+                          <circle
+                            cx={(p1x + p2x) / 2}
+                            cy={(p1y + p2y) / 2}
+                            r={9 / scale}
+                            fill="#ec4899"
+                            stroke="#ffffff"
+                            strokeWidth={2.5 / scale}
+                            className="cursor-move"
+                            onMouseDown={(e) => {
+                              if (e.button !== 0) return;
+                              e.stopPropagation();
+                              const rawPt = screenToMm(e.clientX, e.clientY);
+                              const proj = projectPointOnWall(rawPt, wall);
+                              pushHistorySnapshot();
+                              setOpeningEditDrag({
+                                wallId: wall.id,
+                                openingId: op.id,
+                                mode: 'move',
+                                anchorEdgeMm: 0,
+                                grabDeltaMm: proj.offsetMm - op.offsetMm,
+                                originalWidthMm: op.widthMm,
+                              });
+                            }}
+                          />
+                        </>
                       )}
                     </g>
                   );
