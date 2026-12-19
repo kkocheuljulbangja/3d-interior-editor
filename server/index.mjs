@@ -4,7 +4,7 @@ import express from 'express';
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview').trim();
-const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'MEDIUM').trim().toUpperCase();
+const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'HIGH').trim().toUpperCase();
 const FALLBACK_MODELS = [
   'gemini-3.1-pro-preview',
   'gemini-pro-latest',
