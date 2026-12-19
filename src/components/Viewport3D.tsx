@@ -455,12 +455,25 @@ const RoomFloorAndCeiling3D: React.FC<{
   );
 };
 
-/** 부드러운 카메라 이동 + 사용자 조작 시 즉시 제어권 반환 */
+/** 부드러운 카메라 이동 + 창 폭 변화 시 시야각(FOV) 자동 보정 */
 const CameraRig: React.FC<{ defaultCenter: [number, number, number] }> = ({ defaultCenter }) => {
   const controlsRef = useRef<OrbitControlsImpl>(null);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const cameraRequest = useFloorPlanStore((s) => s.cameraRequest);
   const cameraMode = useFloorPlanStore((s) => s.cameraMode);
+
+  // 3D 창이 좁아질 때 모델이 좌우로 잘리지 않고 자연스럽게 작아지고, 넓어지면 커지도록 FOV 자동 보정
+  useEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const aspect = size.width / Math.max(1, size.height);
+    const baseFov = 45;
+    const nextFov =
+      aspect < 1.15
+        ? Math.min(78, baseFov / Math.max(0.55, aspect / 1.15))
+        : Math.max(36, baseFov / Math.min(1.22, aspect / 1.15));
+    camera.fov = nextFov;
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
 
   const animRef = useRef<{
     active: boolean;

@@ -71,7 +71,9 @@ interface FurnitureResizeState {
 }
 
 export const Canvas2D: React.FC = () => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const prevWidthRef = useRef<number>(0);
 
   const {
     project,
@@ -156,13 +158,37 @@ export const Canvas2D: React.FC = () => {
     };
   }, [deleteSelected, rotateFurniture, selection]);
 
-  // 상단 '화면 원복' 버튼 클릭 시 2D 줌·위치도 자동 초기화
+  // 상단 '화면 원복' 버튼 클릭 시 2D 줌·위치도 현재 컨테이너 크기에 맞춰 자동 정렬
   useEffect(() => {
     if (viewResetTick > 0) {
-      setScale(0.032);
-      setPan({ x: 55, y: 75 });
+      fitToContainer();
     }
   }, [viewResetTick]);
+
+  // 2D 컨테이너 폭이 변할 때(경계선 드래그 등) 도면과 밑그림도 비율대로 자연스럽게 확대/축소
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    prevWidthRef.current = el.clientWidth;
+
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect || rect.width <= 0) return;
+      const prevW = prevWidthRef.current;
+      if (prevW > 0 && Math.abs(rect.width - prevW) > 1) {
+        const ratio = rect.width / prevW;
+        setScale((prevScale) => Math.max(0.012, Math.min(0.35, prevScale * ratio)));
+        setPan((prevPan) => ({
+          x: prevPan.x * ratio,
+          y: prevPan.y + (rect.height * 0.5 - prevPan.y) * (1 - ratio) * 0.35,
+        }));
+      }
+      prevWidthRef.current = rect.width;
+    });
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // 도구가 바뀌면 진행 중인 임시 상태 초기화
   useEffect(() => {
@@ -631,9 +657,37 @@ export const Canvas2D: React.FC = () => {
     setCalibPoints([]);
   };
 
+  const fitToContainer = () => {
+    const el = containerRef.current;
+    if (!el || project.walls.length === 0) {
+      setScale(0.032);
+      setPan({ x: 55, y: 75 });
+      return;
+    }
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const w of project.walls) {
+      minX = Math.min(minX, w.start.x, w.end.x);
+      maxX = Math.max(maxX, w.start.x, w.end.x);
+      minY = Math.min(minY, w.start.y, w.end.y);
+      maxY = Math.max(maxY, w.start.y, w.end.y);
+    }
+    const planW = Math.max(1000, maxX - minX);
+    const planH = Math.max(1000, maxY - minY);
+    const pad = 70;
+    const availW = Math.max(120, el.clientWidth - pad * 2);
+    const availH = Math.max(120, el.clientHeight - pad * 2);
+    const nextScale = Math.max(0.012, Math.min(0.25, Math.min(availW / planW, availH / planH)));
+    const nextPanX = (el.clientWidth - planW * nextScale) / 2 - minX * nextScale;
+    const nextPanY = (el.clientHeight - planH * nextScale) / 2 - minY * nextScale;
+    setScale(nextScale);
+    setPan({ x: nextPanX, y: nextPanY });
+  };
+
   const resetView = () => {
-    setScale(0.032);
-    setPan({ x: 55, y: 75 });
+    fitToContainer();
   };
 
   const underlayWidthMm =
@@ -686,7 +740,7 @@ export const Canvas2D: React.FC = () => {
     : null;
 
   return (
-    <div className="relative w-full h-full bg-slate-950 overflow-hidden select-none">
+    <div ref={containerRef} className="relative w-full h-full bg-slate-950 overflow-hidden select-none">
       {/* 상단 안내 배지 + 선택 삭제 빠른 버튼 */}
       <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="flex flex-wrap items-center gap-2">
