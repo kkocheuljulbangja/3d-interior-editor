@@ -25,6 +25,22 @@ const SLOTS: LayoutSlotKey[] = ['A', 'B', 'C'];
 export const FurnitureSidebar: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  // 기본은 '거실·침실'만 열리고 나머지는 접혀 있어 6개 카테고리가 한눈에 보임
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    '거실·침실': true,
+  });
+
+  const toggleGroup = (group: string) => {
+    setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+  };
+
+  const allExpanded = GROUPS.every((g) => Boolean(openGroups[g]));
+  const toggleAllGroups = () => {
+    const nextState = !allExpanded;
+    const nextMap: Record<string, boolean> = {};
+    for (const g of GROUPS) nextMap[g] = nextState;
+    setOpenGroups(nextMap);
+  };
   const {
     project,
     layoutSlots,
@@ -115,59 +131,86 @@ export const FurnitureSidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* 검색창 + 38종 가구·욕실 목록 */}
-      <div className="px-2 pt-2">
+      {/* 검색창 + 전체 펼치기/접기 */}
+      <div className="px-2 pt-2 space-y-1.5">
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="가구 검색 (예: 화분, 신발장)"
+            placeholder="가구 검색 (예: 화분, 다운라이트)"
             className="w-full bg-slate-950 border border-slate-800 rounded-md pl-7 pr-2 py-1 text-[11px] text-white placeholder:text-slate-500 focus:border-violet-500 focus:outline-none"
           />
         </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={toggleAllGroups}
+            className="text-[10px] text-slate-400 hover:text-violet-300 transition px-1"
+          >
+            {allExpanded ? '▲ 전체 접기' : '▼ 전체 펼치기'}
+          </button>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-3">
+      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
         {GROUPS.map((group) => {
+          const isSearching = searchQuery.trim().length > 0;
           const items = FURNITURE_CATALOG.filter(
             (item) =>
               item.group === group &&
-              (!searchQuery.trim() ||
+              (!isSearching ||
                 item.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
           );
           if (items.length === 0) return null;
+          const isOpen = isSearching || Boolean(openGroups[group]);
           return (
             <div key={group} className="space-y-1">
-              <div className="text-[10px] font-bold text-slate-400 px-1">
-                {group} ({items.length})
-              </div>
-              <div className="grid grid-cols-1 gap-1">
-                {items.map((item) => (
-                  <button
-                    key={item.category}
-                    type="button"
-                    onClick={() => addFurniture(item.category)}
-                    className="flex items-center justify-between px-2 py-1.5 rounded-md bg-slate-950/70 hover:bg-violet-600/25 border border-slate-800 hover:border-violet-500/50 text-left transition group"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm leading-none">{item.shortIcon}</span>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-slate-200 group-hover:text-white truncate">
-                          {item.name}
-                        </div>
-                        <div className="text-[9px] font-mono text-slate-500">
-                          {item.dimensionsMm.width}×{item.dimensionsMm.depth}
+              <button
+                type="button"
+                onClick={() => toggleGroup(group)}
+                className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[11px] font-bold transition border ${
+                  isOpen
+                    ? 'bg-violet-950/60 border-violet-500/40 text-violet-200'
+                    : 'bg-slate-950/70 border-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <span>
+                  {group}{' '}
+                  <span className="text-[10px] font-normal text-slate-400">({items.length})</span>
+                </span>
+                <span className="text-[10px] leading-none text-violet-300">
+                  {isOpen ? '▲' : '▼'}
+                </span>
+              </button>
+              {isOpen && (
+                <div className="grid grid-cols-1 gap-1 pt-0.5">
+                  {items.map((item) => (
+                    <button
+                      key={item.category}
+                      type="button"
+                      onClick={() => addFurniture(item.category)}
+                      className="flex items-center justify-between px-2 py-1.5 rounded-md bg-slate-950/70 hover:bg-violet-600/25 border border-slate-800 hover:border-violet-500/50 text-left transition group"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm leading-none">{item.shortIcon}</span>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-slate-200 group-hover:text-white truncate">
+                            {item.name}
+                          </div>
+                          <div className="text-[9px] font-mono text-slate-500">
+                            {item.dimensionsMm.width}×{item.dimensionsMm.depth}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <span className="text-[10px] text-violet-400 opacity-0 group-hover:opacity-100 font-bold">
-                      +추가
-                    </span>
-                  </button>
-                ))}
-              </div>
+                      <span className="text-[10px] text-violet-400 opacity-0 group-hover:opacity-100 font-bold">
+                        +추가
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
