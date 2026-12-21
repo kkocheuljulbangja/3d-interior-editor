@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -14,8 +14,9 @@ import {
 } from '../data/materialCatalog';
 import { getFloorTexture } from '../utils/textures';
 import { getConflictingFurnitureIds } from '../utils/clearance';
+import { isLightFixture } from '../data/furnitureCatalog';
 import { FurnitureMesh3D } from './FurnitureMesh3D';
-import type { Opening, Room, Wall } from '../types/floorplan';
+import type { FurnitureItem, Opening, Room, Wall } from '../types/floorplan';
 
 const MM_TO_M = 0.001;
 
@@ -264,9 +265,9 @@ const WallMesh3D: React.FC<{
   selectedWall: boolean;
   selectedWallSide?: 'front' | 'back' | 'both';
   selectedOpeningId: string | null;
-  onSelectWall: (side: 'front' | 'back' | 'both') => void;
-  onSelectOpening: (openingId: string) => void;
-}> = ({
+  onSelectWall: (wallId: string, side: 'front' | 'back' | 'both') => void;
+  onSelectOpening: (wallId: string, openingId: string) => void;
+}> = React.memo(({
   wall,
   ceilingHeightMm,
   selectedWall,
@@ -354,7 +355,7 @@ const WallMesh3D: React.FC<{
             const nz = e.face?.normal?.z ?? 0;
             const clickedSide: 'front' | 'back' | 'both' =
               nz > 0.5 ? 'front' : nz < -0.5 ? 'back' : 'both';
-            onSelectWall(clickedSide);
+            onSelectWall(wall.id, clickedSide);
           }}
         >
           <boxGeometry args={[seg.w, seg.h, thicknessM]} />
@@ -383,7 +384,7 @@ const WallMesh3D: React.FC<{
             cy={cy}
             thicknessM={thicknessM}
             selected={selectedOpeningId === op.id}
-            onSelect={() => onSelectOpening(op.id)}
+            onSelect={() => onSelectOpening(wall.id, op.id)}
           />
         );
       })}
@@ -411,7 +412,7 @@ const WallMesh3D: React.FC<{
       )}
     </group>
   );
-};
+});
 
 const RoomFloorAndCeiling3D: React.FC<{
   room: Room;
@@ -419,8 +420,8 @@ const RoomFloorAndCeiling3D: React.FC<{
   showCeiling: boolean;
   lightColor: string;
   selected: boolean;
-  onSelect: () => void;
-}> = ({ room, ceilingHeightMm, showCeiling, lightColor, selected, onSelect }) => {
+  onSelect: (roomId: string) => void;
+}> = React.memo(({ room, ceilingHeightMm, showCeiling, lightColor, selected, onSelect }) => {
   const { geometry, outlineGeometry, centerM } = useMemo(() => {
     if (room.polygon.length < 3) {
       return {
@@ -467,7 +468,7 @@ const RoomFloorAndCeiling3D: React.FC<{
         position={[0, 0.005, 0]}
         onClick={(e) => {
           e.stopPropagation();
-          onSelect();
+          onSelect(room.id);
         }}
       >
         <meshStandardMaterial
@@ -503,7 +504,259 @@ const RoomFloorAndCeiling3D: React.FC<{
       )}
     </group>
   );
-};
+});
+
+const MAX_ACTIVE_POINT_LIGHTS = 8;
+
+interface ClusteredLight {
+  x: number;
+  y: number;
+  z: number;
+  color: string;
+  intensity: number;
+  distance: number;
+}
+
+/**
+ * 스마트 광원 풀(Pool) & 공간 클러스터링 리그
+ * - 조명이 20~50개 누적돼도 WebGL <pointLight>를 항상 최대 8개 고정 풀로 유지해
+ *   셰이더 재컴파일 스파이크(뚝 끊김)와 GPU 과부하를 근본적으로 차단합니다.
+ */
+const SmartLightRig: React.FC<{ furniture: FurnitureItem[] }> = React.memo(({ furniture }) => {
+  const clusters = useMemo<ClusteredLight[]>(() => {
+    const lights = furniture.filter((f) => isLightFixture(f.category));
+    if (lights.length === 0) return [];
+
+    // 1) 2.2m 이내 인접한 조명들을 하나의 대표 광원으로 자동 병합
+    const rawClusters: {
+      sx: number;
+      sy: number;
+      sz: number;
+      count: number;
+      powerSum: number;
+      maxDist: number;
+      color: string;
+    }[] = [];
+
+    const CLUSTER_RADIUS_M = 2.2;
+    for (const item of lights) {
+      const lx = item.position.x * MM_TO_M;
+      const lz = item.position.y * MM_TO_M;
+      const ly = Math.max(0.2, (item.position.z || 0) * MM_TO_M - 0.1);
+      const power = item.lightIntensity ?? 1.4;
+      const baseIntensity =
+        item.category === 'pendant_light'
+          ? 3.2 * power
+          : item.category === 't5_indirect'
+            ? 3.4 * power
+            : item.category === 'wall_sconce'
+              ? 2.4 * power
+              : 2.8 * power;
+      const baseDist =
+        item.category === 't5_indirect'
+          ? Math.max(5.0, item.dimensionsMm.width * MM_TO_M + 3.2)
+          : 5.5;
+
+      let merged = false;
+      for (const c of rawClusters) {
+        const cx = c.sx / c.count;
+        const cz = c.sz / c.count;
+        if (Math.hypot(lx - cx, lz - cz) <= CLUSTER_RADIUS_M) {
+          c.sx += lx;
+          c.sy += ly;
+          c.sz += lz;
+          c.count += 1;
+          c.powerSum += baseIntensity;
+          c.maxDist = Math.max(c.maxDist, baseDist + Math.min(2.5, c.count * 0.35));
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) {
+        rawClusters.push({
+          sx: lx,
+          sy: ly,
+          sz: lz,
+          count: 1,
+          powerSum: baseIntensity,
+          maxDist: baseDist,
+          color: item.color,
+        });
+      }
+    }
+
+    // 2) 밝기 가중치 상위 8개 클러스터 선택
+    return rawClusters
+      .sort((a, b) => b.powerSum - a.powerSum)
+      .slice(0, MAX_ACTIVE_POINT_LIGHTS)
+      .map((c) => ({
+        x: c.sx / c.count,
+        y: c.sy / c.count,
+        z: c.sz / c.count,
+        color: c.color,
+        // 여러 조명이 합쳐져도 과노출(하얗게 날아감)되지 않도록 로그 스케일 보정
+        intensity: Math.min(11, c.powerSum / Math.pow(c.count, 0.55)),
+        distance: Math.min(9.5, c.maxDist),
+      }));
+  }, [furniture]);
+
+  // 항상 8개 슬롯을 고정 렌더링해 WebGL 셰이더 재컴파일 방지!
+  return (
+    <group>
+      {Array.from({ length: MAX_ACTIVE_POINT_LIGHTS }).map((_, idx) => {
+        const c = clusters[idx];
+        return (
+          <pointLight
+            key={idx}
+            position={c ? [c.x, c.y, c.z] : [0, -100, 0]}
+            color={c ? c.color : '#ffffff'}
+            intensity={c ? c.intensity : 0}
+            distance={c ? c.distance : 1}
+            decay={1.8}
+          />
+        );
+      })}
+    </group>
+  );
+});
+
+/** 시선 높이(0.1~2.0m) & 타겟 높이(0.0~2.3m) 세로 슬라이더 — liveCameraPose를 독립 구독해 3D 씬 리렌더링 방지 */
+const CameraHeightSliders: React.FC = React.memo(() => {
+  const liveCameraPose = useFloorPlanStore((s) => s.liveCameraPose);
+  const setManualCameraPose = useFloorPlanStore((s) => s.setManualCameraPose);
+
+  const heightTrackRef = useRef<HTMLDivElement>(null);
+  const targetTrackRef = useRef<HTMLDivElement>(null);
+  const [draggingSlider, setDraggingSlider] = useState<'eye' | 'target' | null>(null);
+
+  const applyEyeHeightFromClientY = useCallback(
+    (clientY: number) => {
+      const track = heightTrackRef.current;
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+      const nextZ = Math.round((100 + ratio * 1900) / 20) * 20;
+      setManualCameraPose({ position: { z: nextZ } }, true);
+    },
+    [setManualCameraPose]
+  );
+
+  const applyTargetHeightFromClientY = useCallback(
+    (clientY: number) => {
+      const track = targetTrackRef.current;
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+      const nextTargetZ = Math.round((ratio * 2300) / 20) * 20;
+      setManualCameraPose({ target: { z: nextTargetZ } }, true);
+    },
+    [setManualCameraPose]
+  );
+
+  useEffect(() => {
+    if (!draggingSlider) return;
+    const onMove = (e: PointerEvent) => {
+      if (draggingSlider === 'eye') applyEyeHeightFromClientY(e.clientY);
+      else applyTargetHeightFromClientY(e.clientY);
+    };
+    const onUp = () => setDraggingSlider(null);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [draggingSlider, applyEyeHeightFromClientY, applyTargetHeightFromClientY]);
+
+  const clampedEyeMm = Math.max(100, Math.min(2000, liveCameraPose.position.z));
+  const eyeHeightPct = ((clampedEyeMm - 100) / 1900) * 100;
+  const clampedTargetMm = Math.max(0, Math.min(2300, liveCameraPose.target.z));
+  const targetHeightPct = (clampedTargetMm / 2300) * 100;
+
+  return (
+    <div className="absolute bottom-[178px] left-3 z-20 flex items-stretch gap-2 select-none">
+      {/* 1) 시선 높이 슬라이더 */}
+      <div
+        className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
+        title="마우스로 위아래 드래그해 카메라 시선 높이(0.1m~2.0m) 조절"
+      >
+        <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
+        <span className="text-[11px] font-mono font-bold text-white leading-none">
+          {(clampedEyeMm / 1000).toFixed(2)}m
+        </span>
+        <div className="flex items-center gap-1.5 py-1">
+          <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+            <span>2.0m</span>
+            <span>1.5m</span>
+            <span>1.0m</span>
+            <span>0.5m</span>
+            <span>바닥</span>
+          </div>
+          <div
+            ref={heightTrackRef}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setDraggingSlider('eye');
+              applyEyeHeightFromClientY(e.clientY);
+            }}
+            className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+          >
+            <div
+              className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
+              style={{ height: `${eyeHeightPct}%` }}
+            />
+            <div
+              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
+              style={{ bottom: `${eyeHeightPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 2) 타겟 높이 슬라이더 */}
+      <div
+        className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
+        title="마우스로 위아래 드래그해 카메라가 바라보는 타겟 높이(0.0m~2.3m) 조절"
+      >
+        <span className="text-[10px] font-bold text-amber-300 leading-none">타겟 높이</span>
+        <span className="text-[11px] font-mono font-bold text-white leading-none">
+          {(clampedTargetMm / 1000).toFixed(2)}m
+        </span>
+        <div className="flex items-center gap-1.5 py-1">
+          <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+            <span>2.3m</span>
+            <span>1.7m</span>
+            <span>1.2m</span>
+            <span>0.6m</span>
+            <span>바닥</span>
+          </div>
+          <div
+            ref={targetTrackRef}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setDraggingSlider('target');
+              applyTargetHeightFromClientY(e.clientY);
+            }}
+            className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+          >
+            <div
+              className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-amber-600/70 to-yellow-400/80 pointer-events-none"
+              style={{ height: `${targetHeightPct}%` }}
+            />
+            <div
+              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
+              style={{ bottom: `${targetHeightPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 type MoveDir = 'forward' | 'backward' | 'left' | 'right';
 
@@ -665,33 +918,30 @@ const CameraRig: React.FC<{
 };
 
 export const Viewport3D: React.FC = () => {
-  const {
-    project,
-    activeTool,
-    selection,
-    lightingPreset,
-    lightingIntensity,
-    nightMoodMode,
-    showCeiling,
-    cameraMode,
-    activeRoomCameraId,
-    focalLengthMm,
-    liveCameraPose,
-    setSelection,
-    deleteWall,
-    deleteOpening,
-    deleteRoom,
-    deleteFurniture,
-    pushHistorySnapshot,
-    updateFurnitureLive,
-    toggleShowCeiling,
-    focusOverviewCamera,
-    focusRoomCamera,
-    setCameraMode,
-    setFocalLengthMm,
-    setManualCameraPose,
-    openRenderStudio,
-  } = useFloorPlanStore();
+  // liveCameraPose를 제외하고 필요한 슬라이스만 개별 구독 -> 카메라 이동 시 3D 씬 전체 리렌더링 차단!
+  const project = useFloorPlanStore((s) => s.project);
+  const activeTool = useFloorPlanStore((s) => s.activeTool);
+  const selection = useFloorPlanStore((s) => s.selection);
+  const lightingPreset = useFloorPlanStore((s) => s.lightingPreset);
+  const lightingIntensity = useFloorPlanStore((s) => s.lightingIntensity);
+  const nightMoodMode = useFloorPlanStore((s) => s.nightMoodMode);
+  const showCeiling = useFloorPlanStore((s) => s.showCeiling);
+  const cameraMode = useFloorPlanStore((s) => s.cameraMode);
+  const activeRoomCameraId = useFloorPlanStore((s) => s.activeRoomCameraId);
+  const focalLengthMm = useFloorPlanStore((s) => s.focalLengthMm);
+  const setSelection = useFloorPlanStore((s) => s.setSelection);
+  const deleteWall = useFloorPlanStore((s) => s.deleteWall);
+  const deleteOpening = useFloorPlanStore((s) => s.deleteOpening);
+  const deleteRoom = useFloorPlanStore((s) => s.deleteRoom);
+  const deleteFurniture = useFloorPlanStore((s) => s.deleteFurniture);
+  const pushHistorySnapshot = useFloorPlanStore((s) => s.pushHistorySnapshot);
+  const updateFurnitureLive = useFloorPlanStore((s) => s.updateFurnitureLive);
+  const toggleShowCeiling = useFloorPlanStore((s) => s.toggleShowCeiling);
+  const focusOverviewCamera = useFloorPlanStore((s) => s.focusOverviewCamera);
+  const focusRoomCamera = useFloorPlanStore((s) => s.focusRoomCamera);
+  const setCameraMode = useFloorPlanStore((s) => s.setCameraMode);
+  const setFocalLengthMm = useFloorPlanStore((s) => s.setFocalLengthMm);
+  const openRenderStudio = useFloorPlanStore((s) => s.openRenderStudio);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
@@ -766,19 +1016,56 @@ export const Viewport3D: React.FC = () => {
     return () => window.removeEventListener('pointerup', stopDrag);
   }, [dragging3D]);
 
-  const handle3DFurnitureDragStart = (itemId: string, e: ThreeEvent<PointerEvent>) => {
-    if (activeTool === 'eraser') return;
-    const item = project.furniture.find((f) => f.id === itemId);
-    if (!item) return;
-    setSelection({ type: 'furniture', id: item.id });
-    pushHistorySnapshot();
-    setDragging3D({
-      id: item.id,
-      offsetXMm: e.point.x * 1000 - item.position.x,
-      offsetYMm: e.point.z * 1000 - item.position.y,
-      zMm: item.position.z,
-    });
-  };
+  const handle3DFurnitureDragStart = useCallback(
+    (itemId: string, e: ThreeEvent<PointerEvent>) => {
+      if (activeTool === 'eraser') return;
+      const item = useFloorPlanStore
+        .getState()
+        .project.furniture.find((f) => f.id === itemId);
+      if (!item) return;
+      setSelection({ type: 'furniture', id: item.id });
+      pushHistorySnapshot();
+      setDragging3D({
+        id: item.id,
+        offsetXMm: e.point.x * 1000 - item.position.x,
+        offsetYMm: e.point.z * 1000 - item.position.y,
+        zMm: item.position.z,
+      });
+    },
+    [activeTool, setSelection, pushHistorySnapshot]
+  );
+
+  const handleSelectRoom3D = useCallback(
+    (roomId: string) => {
+      if (activeTool === 'eraser') deleteRoom(roomId);
+      else setSelection({ type: 'room', id: roomId });
+    },
+    [activeTool, deleteRoom, setSelection]
+  );
+
+  const handleSelectWall3D = useCallback(
+    (wallId: string, side: 'front' | 'back' | 'both') => {
+      if (activeTool === 'eraser') deleteWall(wallId);
+      else setSelection({ type: 'wall', id: wallId, side });
+    },
+    [activeTool, deleteWall, setSelection]
+  );
+
+  const handleSelectOpening3D = useCallback(
+    (wallId: string, openingId: string) => {
+      if (activeTool === 'eraser') deleteOpening(wallId, openingId);
+      else setSelection({ type: 'opening', wallId, openingId });
+    },
+    [activeTool, deleteOpening, setSelection]
+  );
+
+  const handleSelectFurniture3D = useCallback(
+    (itemId: string) => {
+      if (activeTool === 'eraser') deleteFurniture(itemId);
+      else setSelection({ type: 'furniture', id: itemId });
+    },
+    [activeTool, deleteFurniture, setSelection]
+  );
 
   const handleCaptureSnapshot = () => {
     // 선택 와이어프레임이 스냅샷에 찍히지 않도록 잠시 해제한 뒤 다음 프레임에 캡처
@@ -817,51 +1104,6 @@ export const Viewport3D: React.FC = () => {
       number,
     ];
   }, [project.walls]);
-
-  // 시선 높이(0.1m ~ 2.0m) & 타겟 높이(0.0m ~ 2.3m) 나란히 세로 드래그 바
-  const heightTrackRef = useRef<HTMLDivElement>(null);
-  const targetTrackRef = useRef<HTMLDivElement>(null);
-  const [draggingSlider, setDraggingSlider] = useState<'eye' | 'target' | null>(null);
-
-  const applyEyeHeightFromClientY = (clientY: number) => {
-    const track = heightTrackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
-    const nextZ = Math.round((100 + ratio * 1900) / 20) * 20; // 100mm ~ 2000mm
-    setManualCameraPose({ position: { z: nextZ } }, true);
-  };
-
-  const applyTargetHeightFromClientY = (clientY: number) => {
-    const track = targetTrackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
-    const nextTargetZ = Math.round((ratio * 2300) / 20) * 20; // 0mm ~ 2300mm
-    setManualCameraPose({ target: { z: nextTargetZ } }, true);
-  };
-
-  useEffect(() => {
-    if (!draggingSlider) return;
-    const onMove = (e: PointerEvent) => {
-      if (draggingSlider === 'eye') applyEyeHeightFromClientY(e.clientY);
-      else applyTargetHeightFromClientY(e.clientY);
-    };
-    const onUp = () => setDraggingSlider(null);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, [draggingSlider, liveCameraPose]);
-
-  const clampedEyeMm = Math.max(100, Math.min(2000, liveCameraPose.position.z));
-  const eyeHeightPct = ((clampedEyeMm - 100) / 1900) * 100;
-  const clampedTargetMm = Math.max(0, Math.min(2300, liveCameraPose.target.z));
-  const targetHeightPct = (clampedTargetMm / 2300) * 100;
 
   return (
     <div ref={canvasContainerRef} className="relative w-full h-full bg-slate-900">
@@ -944,86 +1186,8 @@ export const Viewport3D: React.FC = () => {
         </div>
       </div>
 
-      {/* ★ 3D 화면 왼쪽: 시선 높이(0.1~2.0m) + 타겟 높이(0.0~2.3m) 나란히 세로 드래그 바 */}
-      <div className="absolute bottom-[178px] left-3 z-20 flex items-stretch gap-2 select-none">
-        {/* 1) 시선 높이 슬라이더 */}
-        <div
-          className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
-          title="마우스로 위아래 드래그해 카메라 시선 높이(0.1m~2.0m) 조절"
-        >
-          <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
-          <span className="text-[11px] font-mono font-bold text-white leading-none">
-            {(clampedEyeMm / 1000).toFixed(2)}m
-          </span>
-          <div className="flex items-center gap-1.5 py-1">
-            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
-              <span>2.0m</span>
-              <span>1.5m</span>
-              <span>1.0m</span>
-              <span>0.5m</span>
-              <span>바닥</span>
-            </div>
-            <div
-              ref={heightTrackRef}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setDraggingSlider('eye');
-                applyEyeHeightFromClientY(e.clientY);
-              }}
-              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
-            >
-              <div
-                className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
-                style={{ height: `${eyeHeightPct}%` }}
-              />
-              <div
-                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
-                style={{ bottom: `${eyeHeightPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* 2) 타겟 높이 슬라이더 */}
-        <div
-          className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
-          title="마우스로 위아래 드래그해 카메라가 바라보는 타겟 높이(0.0m~2.3m) 조절"
-        >
-          <span className="text-[10px] font-bold text-amber-300 leading-none">타겟 높이</span>
-          <span className="text-[11px] font-mono font-bold text-white leading-none">
-            {(clampedTargetMm / 1000).toFixed(2)}m
-          </span>
-          <div className="flex items-center gap-1.5 py-1">
-            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
-              <span>2.3m</span>
-              <span>1.7m</span>
-              <span>1.2m</span>
-              <span>0.6m</span>
-              <span>바닥</span>
-            </div>
-            <div
-              ref={targetTrackRef}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setDraggingSlider('target');
-                applyTargetHeightFromClientY(e.clientY);
-              }}
-              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
-            >
-              <div
-                className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-amber-600/70 to-yellow-400/80 pointer-events-none"
-                style={{ height: `${targetHeightPct}%` }}
-              />
-              <div
-                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
-                style={{ bottom: `${targetHeightPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* ★ 3D 화면 왼쪽: 시선 높이(0.1~2.0m) + 타겟 높이(0.0~2.3m) 나란히 세로 드래그 바 (독립 구독 컴포넌트) */}
+      <CameraHeightSliders />
 
       {/* ★ 3D 화면 왼쪽 하단: WASD + 방향키 전후좌우 이동 키패드 */}
       <div
@@ -1138,7 +1302,8 @@ export const Viewport3D: React.FC = () => {
       )}
 
       <Canvas
-        gl={{ preserveDrawingBuffer: true, antialias: true }}
+        dpr={[1, 1.5]}
+        gl={{ preserveDrawingBuffer: true, antialias: true, powerPreference: 'high-performance' }}
         camera={{
           position: [center[0] + 2, 14, center[2] + 15],
           fov: 45,
@@ -1182,6 +1347,8 @@ export const Viewport3D: React.FC = () => {
           fadeDistance={45}
         />
 
+        <SmartLightRig furniture={project.furniture} />
+
         {project.rooms.map((room) => (
           <RoomFloorAndCeiling3D
             key={room.id}
@@ -1190,10 +1357,7 @@ export const Viewport3D: React.FC = () => {
             showCeiling={showCeiling}
             lightColor={lightCfg.dirColor}
             selected={selection?.type === 'room' && selection.id === room.id}
-            onSelect={() => {
-              if (activeTool === 'eraser') deleteRoom(room.id);
-              else setSelection({ type: 'room', id: room.id });
-            }}
+            onSelect={handleSelectRoom3D}
           />
         ))}
 
@@ -1213,14 +1377,8 @@ export const Viewport3D: React.FC = () => {
                 ? selection.openingId
                 : null
             }
-            onSelectWall={(side) => {
-              if (activeTool === 'eraser') deleteWall(wall.id);
-              else setSelection({ type: 'wall', id: wall.id, side });
-            }}
-            onSelectOpening={(openingId) => {
-              if (activeTool === 'eraser') deleteOpening(wall.id, openingId);
-              else setSelection({ type: 'opening', wallId: wall.id, openingId });
-            }}
+            onSelectWall={handleSelectWall3D}
+            onSelectOpening={handleSelectOpening3D}
           />
         ))}
 
@@ -1231,11 +1389,8 @@ export const Viewport3D: React.FC = () => {
             ceilingHeightMm={project.meta.ceilingHeightMm}
             selected={selection?.type === 'furniture' && selection.id === item.id}
             hasConflict={conflictingFurnitureIds.has(item.id)}
-            onSelect={() => {
-              if (activeTool === 'eraser') deleteFurniture(item.id);
-              else setSelection({ type: 'furniture', id: item.id });
-            }}
-            onDragStart={(e) => handle3DFurnitureDragStart(item.id, e)}
+            onSelect={handleSelectFurniture3D}
+            onDragStart={handle3DFurnitureDragStart}
           />
         ))}
 

@@ -24,7 +24,7 @@ import {
   getConflictingFurnitureIds,
   isPointInFurniture,
 } from '../utils/clearance';
-import { Check, FlipHorizontal2, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, Copy, FlipHorizontal2, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 const FLOOR_FILL_MAP: Record<string, string> = {
   'beige-porcelain': 'rgba(226, 214, 196, 0.25)',
@@ -110,6 +110,7 @@ export const Canvas2D: React.FC = () => {
     updateFurnitureLive,
     rotateFurniture,
     toggleFlipFurniture,
+    duplicateFurniture,
     addRoom,
     applyCalibration,
   } = useFloorPlanStore();
@@ -823,6 +824,14 @@ export const Canvas2D: React.FC = () => {
           <div className="pointer-events-auto flex items-center gap-1.5">
             {selectedFurnitureItem && (
               <>
+                <button
+                  type="button"
+                  onClick={() => duplicateFurniture(selectedFurnitureItem.id)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg"
+                  title="같은 가구·조명 복제 (Ctrl+C / Ctrl+V / Ctrl+D)"
+                >
+                  <Copy className="w-3.5 h-3.5" /> 복제 (Ctrl+D)
+                </button>
                 <button
                   type="button"
                   onClick={() => rotateFurniture(selectedFurnitureItem.id, 90)}

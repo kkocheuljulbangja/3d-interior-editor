@@ -19,7 +19,11 @@ import type {
   WindowStyle,
 } from '../types/floorplan';
 import { getPresetForOpening } from '../data/openingCatalog';
-import { FURNITURE_CATALOG, getFurnitureMinElevationMm } from '../data/furnitureCatalog';
+import {
+  FURNITURE_CATALOG,
+  getFurnitureMinElevationMm,
+  isLightFixture,
+} from '../data/furnitureCatalog';
 import type { LightingPreset } from '../data/materialCatalog';
 
 export type CameraMode = 'orbit' | 'eye_level';
@@ -151,9 +155,14 @@ interface FloorPlanStore {
   updateRoom: (roomId: string, patch: { name?: string; floorMaterialId?: string }) => void;
   deleteRoom: (roomId: string) => void;
 
-  // 3단계: 가구 CRUD & 안 A/B/C 비교 슬롯
+  // 3단계: 가구 CRUD & 안 A/B/C 비교 슬롯 & 클립보드 복붙
   layoutSlots: Record<LayoutSlotKey, FurnitureItem[] | null>;
   activeSlot: LayoutSlotKey | null;
+  clipboardFurniture: FurnitureItem | null;
+  clipboardPasteCount: number;
+  toastMessage: string | null;
+  showToast: (msg: string) => void;
+  clearToast: () => void;
   addFurniture: (category: FurnitureCategory, position?: Point2D) => string;
   updateFurniture: (
     id: string,
@@ -166,6 +175,9 @@ interface FloorPlanStore {
   rotateFurniture: (id: string, deltaDeg: number) => void;
   toggleFlipFurniture: (id: string) => void;
   duplicateFurniture: (id: string) => string | null;
+  copySelectedFurniture: () => boolean;
+  pasteFurniture: () => string | null;
+  duplicateSelectedFurniture: () => string | null;
   deleteFurniture: (id: string) => void;
   saveLayoutSlot: (slot: LayoutSlotKey) => void;
   loadLayoutSlot: (slot: LayoutSlotKey) => void;
@@ -218,6 +230,11 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   },
   layoutSlots: { A: null, B: null, C: null },
   activeSlot: null,
+  clipboardFurniture: null,
+  clipboardPasteCount: 0,
+  toastMessage: null,
+  showToast: (msg) => set({ toastMessage: msg }),
+  clearToast: () => set({ toastMessage: null }),
   renderStudioOpen: false,
   pendingSnapshotUrl: null,
   isRenderingPhotoreal: false,
@@ -1089,24 +1106,97 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     const orig = state.project.furniture.find((f) => f.id === id);
     if (!orig) return null;
     const newId = createId('f');
+    // 조명 기구는 일렬 배치하기 편하게 회전 방향 따라 깔끔한 간격으로 옆에 복제
+    const isLight = isLightFixture(orig.category);
+    const stepX = isLight
+      ? orig.category === 't5_indirect'
+        ? Math.max(400, orig.dimensionsMm.width + 100)
+        : 600
+      : 250;
+    const stepY = isLight ? 0 : 250;
+    const rad = (orig.rotationDeg * Math.PI) / 180;
+    const dx = isLight ? Math.round(Math.cos(rad) * stepX) : stepX;
+    const dy = isLight ? Math.round(Math.sin(rad) * stepX) : stepY;
+
     const copy: FurnitureItem = {
       ...JSON.parse(JSON.stringify(orig)),
       id: newId,
       position: {
-        x: orig.position.x + 250,
-        y: orig.position.y + 250,
+        x: orig.position.x + dx,
+        y: orig.position.y + dy,
         z: orig.position.z,
       },
     };
     set((s) => ({
-      history: [...s.history.slice(-19), cloneProject(s.project)],
+      history: [...s.history.slice(-49), cloneProject(s.project)],
+      future: [],
       project: {
         ...s.project,
         furniture: [...s.project.furniture, copy],
       },
       selection: { type: 'furniture', id: newId },
+      toastMessage: `'${orig.name}' 복제 완료!`,
     }));
     return newId;
+  },
+
+  copySelectedFurniture: () => {
+    const state = get();
+    const sel = state.selection;
+    if (!sel || sel.type !== 'furniture') return false;
+    const orig = state.project.furniture.find((f) => f.id === sel.id);
+    if (!orig) return false;
+    set({
+      clipboardFurniture: JSON.parse(JSON.stringify(orig)),
+      clipboardPasteCount: 0,
+      toastMessage: `'${orig.name}' 복사됨! Ctrl+V로 연속 붙여넣기`,
+    });
+    return true;
+  },
+
+  pasteFurniture: () => {
+    const state = get();
+    const clip = state.clipboardFurniture;
+    if (!clip) return null;
+    const nextCount = state.clipboardPasteCount + 1;
+    const newId = createId('f');
+    const isLight = isLightFixture(clip.category);
+    const step = isLight
+      ? clip.category === 't5_indirect'
+        ? Math.max(400, clip.dimensionsMm.width + 100)
+        : 600
+      : 250;
+    const rad = (clip.rotationDeg * Math.PI) / 180;
+    const dx = isLight ? Math.round(Math.cos(rad) * step * nextCount) : step * nextCount;
+    const dy = isLight ? Math.round(Math.sin(rad) * step * nextCount) : step * nextCount;
+
+    const copy: FurnitureItem = {
+      ...JSON.parse(JSON.stringify(clip)),
+      id: newId,
+      position: {
+        x: clip.position.x + dx,
+        y: clip.position.y + dy,
+        z: clip.position.z,
+      },
+    };
+    set((s) => ({
+      history: [...s.history.slice(-49), cloneProject(s.project)],
+      future: [],
+      clipboardPasteCount: nextCount,
+      project: {
+        ...s.project,
+        furniture: [...s.project.furniture, copy],
+      },
+      selection: { type: 'furniture', id: newId },
+      toastMessage: `'${clip.name}' 붙여넣기 (${nextCount}번째)`,
+    }));
+    return newId;
+  },
+
+  duplicateSelectedFurniture: () => {
+    const state = get();
+    if (state.selection?.type !== 'furniture') return null;
+    return state.duplicateFurniture(state.selection.id);
   },
 
   deleteFurniture: (id) =>

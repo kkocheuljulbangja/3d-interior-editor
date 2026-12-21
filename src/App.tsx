@@ -9,11 +9,29 @@ import { RenderStudioModal } from './components/RenderStudioModal';
 import { useFloorPlanStore } from './store/useFloorPlanStore';
 
 export const App: React.FC = () => {
-  const { ai, viewResetTick, checkAiServerHealth, analyzeFloorPlanImage, undo, redo } =
-    useFloorPlanStore();
+  const {
+    ai,
+    viewResetTick,
+    toastMessage,
+    clearToast,
+    checkAiServerHealth,
+    analyzeFloorPlanImage,
+    undo,
+    redo,
+    copySelectedFurniture,
+    pasteFurniture,
+    duplicateSelectedFurniture,
+  } = useFloorPlanStore();
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
-  // 전역 Ctrl+Z (되돌리기) / Ctrl+Y, Ctrl+Shift+Z (다시 실행) 단축키
+  // 토스트 알림 2.2초 후 자동 숨김
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => clearToast(), 2200);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage, clearToast]);
+
+  // 전역 단축키: Ctrl+Z(되돌리기), Ctrl+Y(다시 실행), Ctrl+C(복사), Ctrl+V(붙여넣기), Ctrl+D(즉시 복제)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -26,11 +44,23 @@ export const App: React.FC = () => {
       } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
         e.preventDefault();
         redo();
+      } else if (k === 'c') {
+        if (copySelectedFurniture()) {
+          e.preventDefault();
+        }
+      } else if (k === 'v') {
+        if (pasteFurniture()) {
+          e.preventDefault();
+        }
+      } else if (k === 'd') {
+        if (duplicateSelectedFurniture()) {
+          e.preventDefault();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, [undo, redo, copySelectedFurniture, pasteFurniture, duplicateSelectedFurniture]);
 
   // 2D / 3D 화면 분할 비율 (기본 50%, 15% ~ 85% 조절 가능)
   const [splitPercent, setSplitPercent] = useState(50);
@@ -197,6 +227,13 @@ export const App: React.FC = () => {
 
       {/* 4단계: AI 사진급 실사 렌더링 & 전후 비교 스튜디오 모달 */}
       <RenderStudioModal />
+
+      {/* 복사·붙여넣기·복제 등 간단한 안내 토스트 */}
+      {toastMessage && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-slate-900/95 border border-violet-400/60 text-xs font-semibold text-violet-100 shadow-2xl">
+          ✨ {toastMessage}
+        </div>
+      )}
     </div>
   );
 };

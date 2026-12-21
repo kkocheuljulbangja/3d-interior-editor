@@ -11,13 +11,13 @@ export const RealMirrorPlane: React.FC<{
   height: number;
   position?: [number, number, number];
   tint?: number;
-}> = ({ width, height, position = [0, 0, 0], tint = 0xe8eff5 }) => {
+}> = React.memo(({ width, height, position = [0, 0, 0], tint = 0xe8eff5 }) => {
   const reflector = useMemo(() => {
     const geo = new THREE.PlaneGeometry(Math.max(0.05, width), Math.max(0.05, height));
     const mirror = new Reflector(geo, {
       clipBias: 0.003,
-      textureWidth: 512,
-      textureHeight: 512,
+      textureWidth: 384,
+      textureHeight: 384,
       color: tint,
     });
     return mirror;
@@ -37,4 +37,4 @@ export const RealMirrorPlane: React.FC<{
   }, [reflector]);
 
   return <primitive object={reflector} position={position} />;
-};
+});

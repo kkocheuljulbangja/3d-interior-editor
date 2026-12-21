@@ -693,10 +693,10 @@ export const InspectorPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => duplicateFurniture(selectedFurniture.id)}
-                  className="flex items-center gap-0.5 text-[11px] text-violet-300 hover:text-white"
-                  title="같은 가구 복제"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/40 text-[11px] font-semibold text-emerald-200 transition"
+                  title="같은 가구·조명 복제 (단축키: Ctrl+C 복사 / Ctrl+V 연속 붙여넣기 / Ctrl+D 바로 복제)"
                 >
-                  <Copy className="w-3 h-3" /> 복제
+                  <Copy className="w-3 h-3" /> 복제 (Ctrl+D)
                 </button>
                 <button
                   type="button"

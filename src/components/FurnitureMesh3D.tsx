@@ -26,9 +26,9 @@ export const FurnitureMesh3D: React.FC<{
   ceilingHeightMm: number;
   selected: boolean;
   hasConflict: boolean;
-  onSelect: () => void;
-  onDragStart?: (e: ThreeEvent<PointerEvent>) => void;
-}> = ({ item, ceilingHeightMm, selected, hasConflict, onSelect, onDragStart }) => {
+  onSelect: (id: string) => void;
+  onDragStart?: (id: string, e: ThreeEvent<PointerEvent>) => void;
+}> = React.memo(({ item, ceilingHeightMm, selected, hasConflict, onSelect, onDragStart }) => {
   const w = item.dimensionsMm.width * MM_TO_M;
   const d = item.dimensionsMm.depth * MM_TO_M;
   const h = item.dimensionsMm.height * MM_TO_M;
@@ -38,13 +38,14 @@ export const FurnitureMesh3D: React.FC<{
   const yElev = (item.position.z || 0) * MM_TO_M;
   const rotY = (-item.rotationDeg * Math.PI) / 180;
   const lightPower = item.lightIntensity ?? 1.4;
+  const glowOpacity = Math.min(0.24, Math.max(0.04, 0.08 * lightPower));
 
   const matProps = getMaterialProps(item.material);
   const mainColor = hasConflict ? '#f87171' : selected ? '#38bdf8' : item.color;
 
   const handleClick = (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
-    onSelect();
+    onSelect(item.id);
   };
 
   const renderShape = () => {
@@ -824,33 +825,25 @@ export const FurnitureMesh3D: React.FC<{
           <group>
             {/* 매립 3인치 트림 링 */}
             <mesh position={[0, h * 0.5, 0]}>
-              <cylinderGeometry args={[w * 0.55, w * 0.55, h, 20]} />
+              <cylinderGeometry args={[w * 0.55, w * 0.55, h, 16]} />
               <meshStandardMaterial color="#f1f5f9" roughness={0.4} metalness={0.3} />
             </mesh>
             {/* 발광 LED 렌즈 */}
             <mesh position={[0, 0.005, 0]}>
-              <cylinderGeometry args={[w * 0.42, w * 0.42, 0.015, 20]} />
+              <cylinderGeometry args={[w * 0.42, w * 0.42, 0.015, 16]} />
               <meshBasicMaterial color={item.color} />
             </mesh>
-            {/* 은은한 빛 번짐(글로우 콘) */}
+            {/* 은은한 빛 번짐(글로우 콘) — 실제 광원은 SmartLightRig가 클러스터 풀링으로 초고속 처리 */}
             <mesh position={[0, -0.35, 0]}>
-              <coneGeometry args={[0.45, 0.7, 20, 1, true]} />
+              <coneGeometry args={[0.45, 0.7, 16, 1, true]} />
               <meshBasicMaterial
                 color={item.color}
                 transparent
-                opacity={0.09}
+                opacity={glowOpacity}
                 depthWrite={false}
                 side={2}
               />
             </mesh>
-            {/* 실제 3D 실시간 광원 */}
-            <pointLight
-              position={[0, -0.12, 0]}
-              color={item.color}
-              intensity={2.8 * lightPower}
-              distance={5.5}
-              decay={1.8}
-            />
           </group>
         );
 
@@ -873,25 +866,10 @@ export const FurnitureMesh3D: React.FC<{
               <meshBasicMaterial
                 color={item.color}
                 transparent
-                opacity={0.1}
+                opacity={glowOpacity}
                 depthWrite={false}
               />
             </mesh>
-            {/* 양쪽 분할 실시간 광원으로 긴 T5 바 전체에 균일한 간접광 연출 */}
-            <pointLight
-              position={[-w * 0.3, -0.08, 0]}
-              color={item.color}
-              intensity={2.2 * lightPower}
-              distance={4.8}
-              decay={1.8}
-            />
-            <pointLight
-              position={[w * 0.3, -0.08, 0]}
-              color={item.color}
-              intensity={2.2 * lightPower}
-              distance={4.8}
-              decay={1.8}
-            />
           </group>
         );
 
@@ -906,21 +884,14 @@ export const FurnitureMesh3D: React.FC<{
             </mesh>
             {/* 펜던트 갓 */}
             <mesh position={[0, h * 0.55, 0]}>
-              <cylinderGeometry args={[w * 0.22, w * 0.5, h * 0.9, 24]} />
+              <cylinderGeometry args={[w * 0.22, w * 0.5, h * 0.9, 20]} />
               <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.35} />
             </mesh>
             {/* 내부 전구 발광부 */}
             <mesh position={[0, h * 0.12, 0]}>
-              <sphereGeometry args={[w * 0.22, 16, 12]} />
+              <sphereGeometry args={[w * 0.22, 14, 10]} />
               <meshBasicMaterial color={item.color} />
             </mesh>
-            <pointLight
-              position={[0, -0.06, 0]}
-              color={item.color}
-              intensity={3.2 * lightPower}
-              distance={5.5}
-              decay={1.8}
-            />
           </group>
         );
       }
@@ -942,13 +913,6 @@ export const FurnitureMesh3D: React.FC<{
               <boxGeometry args={[w * 0.8, 0.02, d * 0.8]} />
               <meshBasicMaterial color={item.color} />
             </mesh>
-            <pointLight
-              position={[0, h * 0.5, d * 0.9]}
-              color={item.color}
-              intensity={2.4 * lightPower}
-              distance={4.2}
-              decay={1.8}
-            />
           </group>
         );
 
@@ -1081,7 +1045,7 @@ export const FurnitureMesh3D: React.FC<{
       onPointerDown={(e) => {
         if (onDragStart && e.button === 0) {
           e.stopPropagation();
-          onDragStart(e);
+          onDragStart(item.id, e);
         }
       }}
     >
@@ -1099,4 +1063,4 @@ export const FurnitureMesh3D: React.FC<{
       )}
     </group>
   );
-};
+});
