@@ -59,6 +59,7 @@ interface FloorPlanStore {
   // 2단계: 조명 · 천장 · 카메라 투어 상태
   lightingPreset: LightingPreset;
   lightingIntensity: number; // 0.5 ~ 1.4
+  nightMoodMode: boolean;
   showCeiling: boolean;
   cameraMode: CameraMode;
   activeRoomCameraId: string | null;
@@ -73,6 +74,7 @@ interface FloorPlanStore {
   // 2단계 액션
   setLightingPreset: (preset: LightingPreset) => void;
   setLightingIntensity: (intensity: number) => void;
+  toggleNightMoodMode: () => void;
   toggleShowCeiling: () => void;
   setFocalLengthMm: (mm: number) => void;
   toggleShowCameraIn2D: () => void;
@@ -199,6 +201,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   history: [],
   lightingPreset: 'neutral',
   lightingIntensity: 1.0,
+  nightMoodMode: false,
   showCeiling: false,
   cameraMode: 'orbit',
   activeRoomCameraId: null,
@@ -369,6 +372,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   setLightingPreset: (preset) => set({ lightingPreset: preset }),
   setLightingIntensity: (intensity) =>
     set({ lightingIntensity: Math.max(0.4, Math.min(1.5, intensity)) }),
+  toggleNightMoodMode: () => set((s) => ({ nightMoodMode: !s.nightMoodMode })),
   toggleShowCeiling: () => set((s) => ({ showCeiling: !s.showCeiling })),
   setFocalLengthMm: (mm) =>
     set({ focalLengthMm: Math.max(10, Math.min(85, Math.round(mm) || 24)) }),

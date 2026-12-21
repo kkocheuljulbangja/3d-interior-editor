@@ -671,6 +671,7 @@ export const Viewport3D: React.FC = () => {
     selection,
     lightingPreset,
     lightingIntensity,
+    nightMoodMode,
     showCeiling,
     cameraMode,
     activeRoomCameraId,
@@ -1018,20 +1019,27 @@ export const Viewport3D: React.FC = () => {
         }}
         onPointerMissed={() => setSelection(null)}
       >
-        <color attach="background" args={[lightCfg.bgColor]} />
-        <ambientLight color={lightCfg.ambientColor} intensity={0.72 * lightingIntensity} />
+        <color attach="background" args={[nightMoodMode ? '#0b1020' : lightCfg.bgColor]} />
+        <ambientLight
+          color={lightCfg.ambientColor}
+          intensity={(nightMoodMode ? 0.16 : 0.72) * lightingIntensity}
+        />
         <hemisphereLight
-          args={[lightCfg.ambientColor, '#475569', 0.35 * lightingIntensity]}
+          args={[
+            lightCfg.ambientColor,
+            '#475569',
+            (nightMoodMode ? 0.1 : 0.35) * lightingIntensity,
+          ]}
         />
         <directionalLight
           color={lightCfg.dirColor}
           position={[14, 22, 14]}
-          intensity={0.85 * lightingIntensity}
+          intensity={(nightMoodMode ? 0.18 : 0.85) * lightingIntensity}
         />
         <directionalLight
           color={lightCfg.ambientColor}
           position={[-12, 14, -10]}
-          intensity={0.4 * lightingIntensity}
+          intensity={(nightMoodMode ? 0.08 : 0.4) * lightingIntensity}
         />
 
         <Grid
@@ -1092,6 +1100,7 @@ export const Viewport3D: React.FC = () => {
           <FurnitureMesh3D
             key={item.id}
             item={item}
+            ceilingHeightMm={project.meta.ceilingHeightMm}
             selected={selection?.type === 'furniture' && selection.id === item.id}
             hasConflict={conflictingFurnitureIds.has(item.id)}
             onSelect={() => {

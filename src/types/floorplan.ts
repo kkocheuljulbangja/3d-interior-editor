@@ -92,7 +92,11 @@ export type FurnitureCategory =
   | 'bathtub'
   | 'shower_glass'
   | 'bath_mirror'
-  | 'wall_cabinet';
+  | 'wall_cabinet'
+  | 'downlight'
+  | 't5_indirect'
+  | 'pendant_light'
+  | 'wall_sconce';
 
 export interface FurnitureItem {
   id: string;
@@ -105,6 +109,8 @@ export interface FurnitureItem {
   dimensionsMm: { width: number; depth: number; height: number };
   color: string;
   material: 'wood' | 'fabric' | 'leather' | 'white' | 'metal';
+  /** 조명 기구 전용 밝기 배율 (0.2 ~ 3.0, 기본 1.2) */
+  lightIntensity?: number;
 }
 
 export interface UnderlayState {

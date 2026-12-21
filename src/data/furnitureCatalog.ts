@@ -3,7 +3,7 @@ import type { FurnitureCategory, FurnitureItem } from '../types/floorplan';
 export interface FurniturePreset {
   category: FurnitureCategory;
   name: string;
-  group: '거실·침실' | '주방·다이닝' | '화장실·욕실' | '수납·서재·기타';
+  group: '거실·침실' | '주방·다이닝' | '화장실·욕실' | '조명 디자인' | '수납·서재·기타';
   dimensionsMm: { width: number; depth: number; height: number };
   /** 바닥으로부터 띄우는 높이 (mm, 벽 돌출장·욕실 거울·주방 상부장용) */
   elevationMm?: number;
@@ -368,6 +368,63 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     material: 'white',
     shortIcon: '🗄',
   },
+  // 조명 디자인 (실시간 3D 광원 내장!)
+  {
+    category: 'downlight',
+    name: '매립 다운라이트 (3인치)',
+    group: '조명 디자인',
+    dimensionsMm: { width: 140, depth: 140, height: 40 },
+    elevationMm: 2250,
+    resizable: false,
+    color: '#ffe4b5',
+    material: 'metal',
+    shortIcon: '🔆',
+  },
+  {
+    category: 't5_indirect',
+    name: 'T5 간접조명 바',
+    group: '조명 디자인',
+    dimensionsMm: { width: 1500, depth: 70, height: 45 },
+    elevationMm: 2220,
+    color: '#ffd99e',
+    material: 'metal',
+    shortIcon: '✨',
+  },
+  {
+    category: 'pendant_light',
+    name: '식탁 펜던트 조명',
+    group: '조명 디자인',
+    dimensionsMm: { width: 420, depth: 420, height: 260 },
+    elevationMm: 1550,
+    color: '#ffe6bd',
+    material: 'metal',
+    shortIcon: '🏮',
+  },
+  {
+    category: 'wall_sconce',
+    name: '벽부등 (업·다운 간접)',
+    group: '조명 디자인',
+    dimensionsMm: { width: 160, depth: 120, height: 280 },
+    elevationMm: 1650,
+    color: '#ffd99e',
+    material: 'metal',
+    shortIcon: '🕯',
+  },
+];
+
+export function isLightFixture(category: FurnitureCategory): boolean {
+  return (
+    category === 'downlight' ||
+    category === 't5_indirect' ||
+    category === 'pendant_light' ||
+    category === 'wall_sconce'
+  );
+}
+
+export const LIGHT_KELVIN_SWATCHES = [
+  { label: '3000K 전구색', hex: '#ffd596' },
+  { label: '4000K 주백색', hex: '#fff0d4' },
+  { label: '6000K 주광색', hex: '#edf6ff' },
 ];
 
 export function isFurnitureResizable(category: FurnitureCategory): boolean {

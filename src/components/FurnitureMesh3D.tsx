@@ -22,18 +22,21 @@ function getMaterialProps(material: FurnitureItem['material']) {
 
 export const FurnitureMesh3D: React.FC<{
   item: FurnitureItem;
+  ceilingHeightMm: number;
   selected: boolean;
   hasConflict: boolean;
   onSelect: () => void;
   onDragStart?: (e: ThreeEvent<PointerEvent>) => void;
-}> = ({ item, selected, hasConflict, onSelect, onDragStart }) => {
+}> = ({ item, ceilingHeightMm, selected, hasConflict, onSelect, onDragStart }) => {
   const w = item.dimensionsMm.width * MM_TO_M;
   const d = item.dimensionsMm.depth * MM_TO_M;
   const h = item.dimensionsMm.height * MM_TO_M;
   const x = item.position.x * MM_TO_M;
   const z = item.position.y * MM_TO_M;
+  const ceilM = ceilingHeightMm * MM_TO_M;
   const yElev = (item.position.z || 0) * MM_TO_M;
   const rotY = (-item.rotationDeg * Math.PI) / 180;
+  const lightPower = item.lightIntensity ?? 1.4;
 
   const matProps = getMaterialProps(item.material);
   const mainColor = hasConflict ? '#f87171' : selected ? '#38bdf8' : item.color;
@@ -789,6 +792,139 @@ export const FurnitureMesh3D: React.FC<{
               <cylinderGeometry args={[w * 0.32, w * 0.48, h * 0.18, 20]} />
               <meshBasicMaterial color={selected ? '#38bdf8' : mainColor} />
             </mesh>
+          </group>
+        );
+
+      case 'downlight':
+        return (
+          <group>
+            {/* 매립 3인치 트림 링 */}
+            <mesh position={[0, h * 0.5, 0]}>
+              <cylinderGeometry args={[w * 0.55, w * 0.55, h, 20]} />
+              <meshStandardMaterial color="#f1f5f9" roughness={0.4} metalness={0.3} />
+            </mesh>
+            {/* 발광 LED 렌즈 */}
+            <mesh position={[0, 0.005, 0]}>
+              <cylinderGeometry args={[w * 0.42, w * 0.42, 0.015, 20]} />
+              <meshBasicMaterial color={item.color} />
+            </mesh>
+            {/* 은은한 빛 번짐(글로우 콘) */}
+            <mesh position={[0, -0.35, 0]}>
+              <coneGeometry args={[0.45, 0.7, 20, 1, true]} />
+              <meshBasicMaterial
+                color={item.color}
+                transparent
+                opacity={0.09}
+                depthWrite={false}
+                side={2}
+              />
+            </mesh>
+            {/* 실제 3D 실시간 광원 */}
+            <pointLight
+              position={[0, -0.12, 0]}
+              color={item.color}
+              intensity={2.8 * lightPower}
+              distance={5.5}
+              decay={1.8}
+            />
+          </group>
+        );
+
+      case 't5_indirect':
+        return (
+          <group>
+            {/* 알루미늄 간접등 등박스/채널 */}
+            <mesh position={[0, h * 0.5, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.3} />
+            </mesh>
+            {/* 발광 T5 LED 튜브 */}
+            <mesh position={[0, h * 0.85, 0]}>
+              <boxGeometry args={[w * 0.98, 0.025, d * 0.75]} />
+              <meshBasicMaterial color={item.color} />
+            </mesh>
+            {/* 벽면/천장 간접광 워시 글로우 */}
+            <mesh position={[0, -0.18, 0]}>
+              <boxGeometry args={[w * 1.04, 0.36, d * 2.8]} />
+              <meshBasicMaterial
+                color={item.color}
+                transparent
+                opacity={0.1}
+                depthWrite={false}
+              />
+            </mesh>
+            {/* 양쪽 분할 실시간 광원으로 긴 T5 바 전체에 균일한 간접광 연출 */}
+            <pointLight
+              position={[-w * 0.3, -0.08, 0]}
+              color={item.color}
+              intensity={2.2 * lightPower}
+              distance={4.8}
+              decay={1.8}
+            />
+            <pointLight
+              position={[w * 0.3, -0.08, 0]}
+              color={item.color}
+              intensity={2.2 * lightPower}
+              distance={4.8}
+              decay={1.8}
+            />
+          </group>
+        );
+
+      case 'pendant_light': {
+        const wireLen = Math.max(0.1, ceilM - (yElev + h));
+        return (
+          <group>
+            {/* 천장 연결 와이어 */}
+            <mesh position={[0, h + wireLen / 2, 0]}>
+              <cylinderGeometry args={[0.008, 0.008, wireLen, 8]} />
+              <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.4} />
+            </mesh>
+            {/* 펜던트 갓 */}
+            <mesh position={[0, h * 0.55, 0]}>
+              <cylinderGeometry args={[w * 0.22, w * 0.5, h * 0.9, 24]} />
+              <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.35} />
+            </mesh>
+            {/* 내부 전구 발광부 */}
+            <mesh position={[0, h * 0.12, 0]}>
+              <sphereGeometry args={[w * 0.22, 16, 12]} />
+              <meshBasicMaterial color={item.color} />
+            </mesh>
+            <pointLight
+              position={[0, -0.06, 0]}
+              color={item.color}
+              intensity={3.2 * lightPower}
+              distance={5.5}
+              decay={1.8}
+            />
+          </group>
+        );
+      }
+
+      case 'wall_sconce':
+        return (
+          <group>
+            {/* 벽부등 본체 */}
+            <mesh position={[0, h * 0.5, 0]}>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.35} />
+            </mesh>
+            {/* 위/아래 발광 디퓨저 */}
+            <mesh position={[0, h + 0.01, 0]}>
+              <boxGeometry args={[w * 0.8, 0.02, d * 0.8]} />
+              <meshBasicMaterial color={item.color} />
+            </mesh>
+            <mesh position={[0, -0.01, 0]}>
+              <boxGeometry args={[w * 0.8, 0.02, d * 0.8]} />
+              <meshBasicMaterial color={item.color} />
+            </mesh>
+            <pointLight
+              position={[0, h * 0.5, d * 0.9]}
+              color={item.color}
+              intensity={2.4 * lightPower}
+              distance={4.2}
+              decay={1.8}
+            />
           </group>
         );
 

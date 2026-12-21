@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   HelpCircle,
   Sun,
+  Moon,
   Palette,
   RotateCw,
   FlipHorizontal2,
@@ -27,8 +28,10 @@ import {
 import {
   FURNITURE_COLORS,
   FURNITURE_MATERIALS,
+  LIGHT_KELVIN_SWATCHES,
   getFurnitureMinElevationMm,
   isFurnitureResizable,
+  isLightFixture,
 } from '../data/furnitureCatalog';
 import { evaluateFurnitureClearance } from '../utils/clearance';
 import type { FurnitureItem, OpeningStyle } from '../types/floorplan';
@@ -41,6 +44,7 @@ export const InspectorPanel: React.FC = () => {
     ai,
     lightingPreset,
     lightingIntensity,
+    nightMoodMode,
     focalLengthMm,
     showCameraIn2D,
     liveCameraPose,
@@ -61,6 +65,7 @@ export const InspectorPanel: React.FC = () => {
     clearAiError,
     setLightingPreset,
     setLightingIntensity,
+    toggleNightMoodMode,
     setFocalLengthMm,
     toggleShowCameraIn2D,
     setManualCameraPose,
@@ -447,6 +452,19 @@ export const InspectorPanel: React.FC = () => {
               onChange={(e) => setLightingIntensity(Number(e.target.value))}
               className="w-full accent-amber-400"
             />
+            <button
+              type="button"
+              onClick={toggleNightMoodMode}
+              className={`w-full flex items-center justify-center gap-1.5 py-1.5 rounded-md border text-[11px] font-bold transition ${
+                nightMoodMode
+                  ? 'bg-indigo-600 border-indigo-300 text-white shadow'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-amber-200'
+              }`}
+              title="전체 기본 빛을 낮추고 내가 설치한 다운라이트·T5 간접조명의 실제 야간 분위기를 미리 봐!"
+            >
+              <Moon className="w-3.5 h-3.5" />
+              {nightMoodMode ? '🌙 야간 무드 모드 켜짐 (간접조명 강조)' : '🌙 야간 무드 모드 (설치 조명 느낌 보기)'}
+            </button>
           </div>
 
           {/* 벽면별 개별 벽지 팔레트 (앞면 / 뒷면 / 양면) */}
@@ -837,6 +855,47 @@ export const InspectorPanel: React.FC = () => {
                 좌우 반전 {selectedFurniture.category === 'sofa_l' ? '(L자 카우치 방향)' : ''}
               </button>
             </div>
+
+            {/* 조명 기구 전용: 색온도(3000K/4000K/6000K) & 밝기 조절 */}
+            {isLightFixture(selectedFurniture.category) && (
+              <div className="bg-amber-950/35 border border-amber-500/40 rounded-lg p-2 space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-amber-200 font-semibold">
+                  <span>💡 개별 조명 색온도 · 밝기</span>
+                  <span className="font-mono">
+                    {Math.round((selectedFurniture.lightIntensity ?? 1.4) * 100)}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {LIGHT_KELVIN_SWATCHES.map((sw) => (
+                    <button
+                      key={sw.hex}
+                      type="button"
+                      onClick={() => updateFurniture(selectedFurniture.id, { color: sw.hex })}
+                      className={`py-1 rounded text-[10px] font-semibold border transition ${
+                        selectedFurniture.color === sw.hex
+                          ? 'bg-amber-500/30 border-amber-300 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {sw.label.split(' ')[1]}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={0.3}
+                  max={3.0}
+                  step={0.1}
+                  value={selectedFurniture.lightIntensity ?? 1.4}
+                  onChange={(e) =>
+                    updateFurniture(selectedFurniture.id, {
+                      lightIntensity: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-amber-400"
+                />
+              </div>
+            )}
 
             {/* 색상 & 재질 */}
             <div className="space-y-1.5">
