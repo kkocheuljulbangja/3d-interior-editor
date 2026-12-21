@@ -54,9 +54,12 @@ export function evaluateFurnitureClearance(
   const rect = getFurnitureBounds2D(item);
   const center: Point2D = { x: item.position.x, y: item.position.y };
 
-  // 1. 방문 열림 반경 간섭 판정
+  // 1. 방문 열림 반경 간섭 판정 (높이 Z축 + swingDirection 열리는 90° 부채꼴 반영)
   let doorConflict = false;
   const conflictDoorLabels: string[] = [];
+
+  const itemBottomMm = item.position.z || 0;
+  const itemTopMm = itemBottomMm + item.dimensionsMm.height;
 
   for (const wall of walls) {
     const wLen = wallLengthMm(wall);
@@ -68,12 +71,57 @@ export function evaluateFurnitureClearance(
       const preset = getPresetForOpening(op.type, op.style);
       if (preset.style !== 'hinged_door' && preset.style !== 'entrance_door') continue;
 
+      // 수직(Z축) 간섭 체크: 천장 조명(문 위)이나 바닥 얇은 러그(문 아래)는 간섭 제외!
+      const doorBottomMm = op.sillHeightMm || 0;
+      const doorTopMm = doorBottomMm + (op.heightMm || 2100);
+      if (itemBottomMm >= doorTopMm - 20 || itemTopMm <= doorBottomMm + 35) {
+        continue;
+      }
+
+      const swing = op.swingDirection ?? 'in-left';
+      const isRightHinge = swing === 'in-right' || swing === 'out-right';
+      const isOutSwing = swing === 'out-left' || swing === 'out-right';
+
+      const hingeOffset = isRightHinge
+        ? op.offsetMm + op.widthMm / 2
+        : op.offsetMm - op.widthMm / 2;
       const hinge: Point2D = {
-        x: wall.start.x + ux * (op.offsetMm - op.widthMm / 2),
-        y: wall.start.y + uy * (op.offsetMm - op.widthMm / 2),
+        x: wall.start.x + ux * hingeOffset,
+        y: wall.start.y + uy * hingeOffset,
       };
-      const { dist } = closestPointOnRect(hinge, rect);
-      if (dist < op.widthMm - 30) {
+
+      // 문짝 방향(경첩 -> 반대쪽 문틀) 및 열리는 수직 법선 방향
+      const leafUx = isRightHinge ? -ux : ux;
+      const leafUy = isRightHinge ? -uy : uy;
+      const normalUx = isOutSwing ? uy : -uy;
+      const normalUy = isOutSwing ? -ux : ux;
+
+      const radius = op.widthMm - 30;
+      const { point: closestPt, dist } = closestPointOnRect(hinge, rect);
+      if (dist >= radius) continue;
+
+      // 가구의 가장 가까운 점 + 4개 꼭짓점 + 중심점 중 하나라도 90° 열림 부채꼴 안에 들어오면 간섭!
+      const samplePts: Point2D[] = [
+        closestPt,
+        center,
+        { x: rect.minX, y: rect.minY },
+        { x: rect.maxX, y: rect.minY },
+        { x: rect.minX, y: rect.maxY },
+        { x: rect.maxX, y: rect.maxY },
+      ];
+
+      const hitsSwingArc = samplePts.some((pt) => {
+        const vx = pt.x - hinge.x;
+        const vy = pt.y - hinge.y;
+        const d = Math.hypot(vx, vy);
+        if (d >= radius) return false;
+        const alongLeaf = vx * leafUx + vy * leafUy;
+        const alongOpen = vx * normalUx + vy * normalUy;
+        // 열리는 쪽 공간(벽 두께 30mm 여유) + 문짝이 훑고 지나가는 사분면 안쪽
+        return alongOpen > 25 && alongLeaf > -20;
+      });
+
+      if (hitsSwingArc) {
         doorConflict = true;
         conflictDoorLabels.push(`${preset.label}(${op.widthMm}mm)`);
       }

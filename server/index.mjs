@@ -18,6 +18,27 @@ const DAILY_ANALYZE_LIMIT = Math.max(1, Number(process.env.DAILY_ANALYZE_LIMIT |
 const ACCESS_PIN = (process.env.ACCESS_PIN || '').trim();
 const RETRYABLE_FALLBACK_STATUSES = new Set([400, 404, 429, 503]);
 
+const ALLOWED_WALL_MATERIALS = [
+  'warm-white',
+  'light-gray',
+  'beige',
+  'point-sage',
+  'point-navy',
+  'point-terracotta',
+];
+const ALLOWED_FLOOR_MATERIALS = [
+  'beige-porcelain',
+  'natural-wood',
+  'walnut-wood',
+  'herringbone',
+  'light-marble',
+  'gray-tile',
+  'black-porcelain',
+  'terrazzo-tile',
+  'wood-tile',
+  'hexa-tile',
+];
+
 const FALLBACK_MODELS = [
   'gemini-3.1-pro-preview',
   'gemini-pro-latest',
@@ -120,7 +141,7 @@ function buildSystemPrompt(ceilingHeightMm, userNote, answers, previousProject) 
    - widthMm, heightMm, sillHeightMm을 건축 표준(문: 폭900/높이2100/하단0, 거실창: 폭3200~3800/높이2100/하단100, 방창: 폭1400~2000/높이1300~1600/하단600~900)에 맞게 넣으세요.
 6. **방 다각형(rooms)**: 세대 내 모든 방·거실·주방/복도·욕실·발코니·현관을 다각형(polygon)으로 빠짐없이 포함하고, 치수가 가려져 추정된 방 이름 뒤에는 "(추정)"을 붙이세요.
 7. **질문(questions)**: 도면에서 가구에 가려졌거나 흐려서 확실치 않은 치수만 최대 4개의 쉬운 한국어 질문으로 정리하세요.
-8. materialId는 'warm-white' | 'light-gray' | 'beige' | 'point-sage' 중 하나, floorMaterialId는 'beige-porcelain' | 'natural-wood' | 'walnut-wood' | 'herringbone' 중 하나를 쓰세요.
+8. materialId는 ${ALLOWED_WALL_MATERIALS.map((m) => `'${m}'`).join(' | ')} 중 하나, floorMaterialId는 ${ALLOWED_FLOOR_MATERIALS.map((m) => `'${m}'`).join(' | ')} 중 하나를 쓰세요. (예: 욕실·현관·발코니는 'gray-tile'·'terrazzo-tile'·'hexa-tile'·'wood-tile' 등 공간에 어울리는 타일 추천)
 
 [출력 JSON 형식 - 순수 JSON만 반환]
 {
@@ -284,7 +305,7 @@ function convertNormalizedToProject(parsed, imageWidth, imageHeight, fallbackCei
         start,
         end,
         thicknessMm: Math.max(100, Math.min(300, Math.round(Number(w.thicknessMm) || 150))),
-        materialId: ['warm-white', 'light-gray', 'beige', 'point-sage'].includes(w.materialId)
+        materialId: ALLOWED_WALL_MATERIALS.includes(w.materialId)
           ? w.materialId
           : 'warm-white',
         openings,
@@ -391,7 +412,7 @@ function convertNormalizedToProject(parsed, imageWidth, imageHeight, fallbackCei
       id: String(r.id || `r_${idx + 1}`),
       name: String(r.name || `방 ${idx + 1}`),
       polygon: r.polygon.map((p) => snapPt(toMm(p))),
-      floorMaterialId: ['beige-porcelain', 'natural-wood', 'walnut-wood', 'herringbone'].includes(
+      floorMaterialId: ALLOWED_FLOOR_MATERIALS.includes(
         r.floorMaterialId
       )
         ? r.floorMaterialId
