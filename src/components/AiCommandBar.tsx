@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Loader2, MessageSquareText, Send, Sparkles, Undo2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { GripHorizontal, Loader2, MessageSquareText, Send, Sparkles, Undo2, X } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 
 const QUICK_PROMPTS = [
@@ -12,12 +12,55 @@ const QUICK_PROMPTS = [
 export const AiCommandBar: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
+  const [btnOffset, setBtnOffset] = useState({ x: 0, y: 0 });
+  const [boxOffset, setBoxOffset] = useState({ x: 0, y: 0 });
+  const movedRef = useRef(false);
+
   const aiCommandBusy = useFloorPlanStore((s) => s.aiCommandBusy);
   const aiCommandReply = useFloorPlanStore((s) => s.aiCommandReply);
   const aiCommandError = useFloorPlanStore((s) => s.aiCommandError);
+  const panelResetTick = useFloorPlanStore((s) => s.panelResetTick);
+  const viewResetTick = useFloorPlanStore((s) => s.viewResetTick);
   const runAiEditCommand = useFloorPlanStore((s) => s.runAiEditCommand);
   const clearAiCommandStatus = useFloorPlanStore((s) => s.clearAiCommandStatus);
   const undo = useFloorPlanStore((s) => s.undo);
+
+  useEffect(() => {
+    setBtnOffset({ x: 0, y: 0 });
+    setBoxOffset({ x: 0, y: 0 });
+  }, [panelResetTick, viewResetTick]);
+
+  const startDrag = (
+    e: React.PointerEvent,
+    current: { x: number; y: number },
+    setter: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>,
+    trackClick = false
+  ) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = current.x;
+    const origY = current.y;
+    if (trackClick) movedRef.current = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (trackClick && Math.hypot(dx, dy) > 5) {
+        movedRef.current = true;
+      }
+      setter({ x: origX + dx, y: origY + dy });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -31,9 +74,14 @@ export const AiCommandBar: React.FC = () => {
     return (
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        title="AI에게 말로 인테리어 수정을 시키는 텍스트 명령창 열기 (예: 거실에 다운라이트 4개 달아줘)"
-        className="fixed bottom-4 right-[316px] z-30 flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-xs font-bold text-white shadow-2xl border border-violet-300/50 transition hover:scale-105"
+        style={{ transform: `translate3d(${btnOffset.x}px, ${btnOffset.y}px, 0)` }}
+        onPointerDown={(e) => startDrag(e, btnOffset, setBtnOffset, true)}
+        onClick={() => {
+          if (movedRef.current) return;
+          setOpen(true);
+        }}
+        title="클릭: AI 말로 수정 명령창 열기 · 마우스로 끌기: 버튼 위치 자유 이동"
+        className="fixed bottom-16 right-[316px] z-30 flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-xs font-bold text-white shadow-2xl border border-violet-300/50 cursor-grab active:cursor-grabbing touch-none select-none"
       >
         <Sparkles className="w-4 h-4" />
         <span>AI 말로 수정</span>
@@ -43,16 +91,26 @@ export const AiCommandBar: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(640px,calc(100vw-24px))] bg-slate-900/95 backdrop-blur-md border border-violet-400/60 rounded-2xl shadow-2xl overflow-hidden"
-      title="원하는 수정 사항을 한글로 입력하면 AI가 도면·마감재·가구·조명·카메라를 자동으로 바꿔 줘"
+      style={{
+        transform: `translate3d(calc(-50% + ${boxOffset.x}px), ${boxOffset.y}px, 0)`,
+      }}
+      className="fixed bottom-16 left-1/2 z-40 w-[min(640px,calc(100vw-24px))] bg-slate-900/95 backdrop-blur-md border border-violet-400/60 rounded-2xl shadow-2xl overflow-hidden"
     >
-      {/* 상단 헤더 */}
-      <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-800 bg-slate-950/70">
+      {/* 상단 헤더 (여기를 잡고 드래그해 명령창 위치 자유 이동) */}
+      <div
+        onPointerDown={(e) => startDrag(e, boxOffset, setBoxOffset, false)}
+        title="여기를 잡고 마우스로 끌면 AI 명령창 위치를 자유롭게 옮길 수 있어"
+        className="flex items-center justify-between px-3.5 py-2 border-b border-slate-800 bg-slate-950/70 cursor-grab active:cursor-grabbing select-none touch-none"
+      >
         <div className="flex items-center gap-1.5 text-xs font-bold text-violet-200">
+          <GripHorizontal className="w-4 h-4 text-slate-400" />
           <MessageSquareText className="w-3.5 h-3.5 text-fuchsia-400" />
           <span>AI 텍스트 명령창 (말로 바로 수정하기)</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div
+          className="flex items-center gap-1.5"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             onClick={() => undo()}

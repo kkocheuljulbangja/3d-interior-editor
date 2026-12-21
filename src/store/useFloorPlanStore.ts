@@ -207,12 +207,14 @@ interface FloorPlanStore {
   renderHistory: RenderHistoryItem[];
   activeRenderId: string | null;
   viewResetTick: number;
+  panelResetTick: number;
   aiCommandBusy: boolean;
   aiCommandReply: string | null;
   aiCommandError: string | null;
   runAiEditCommand: (instruction: string) => Promise<void>;
   clearAiCommandStatus: () => void;
   triggerViewReset: () => void;
+  triggerPanelReset: () => void;
   openRenderStudio: (snapshotUrl: string) => void;
   closeRenderStudio: () => void;
   setActiveRenderId: (id: string | null) => void;
@@ -266,6 +268,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   renderHistory: [],
   activeRenderId: null,
   viewResetTick: 0,
+  panelResetTick: 0,
   aiCommandBusy: false,
   aiCommandReply: null,
   aiCommandError: null,
@@ -1720,7 +1723,17 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
 
   triggerViewReset: () => {
     get().focusOverviewCamera();
-    set((s) => ({ viewResetTick: s.viewResetTick + 1 }));
+    set((s) => ({
+      viewResetTick: s.viewResetTick + 1,
+      panelResetTick: s.panelResetTick + 1,
+    }));
+  },
+
+  triggerPanelReset: () => {
+    set((s) => ({
+      panelResetTick: s.panelResetTick + 1,
+      toastMessage: '모든 패널 위치를 원래대로 초기화했어!',
+    }));
   },
 
   openRenderStudio: (snapshotUrl) =>

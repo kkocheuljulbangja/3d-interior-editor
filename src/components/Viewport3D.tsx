@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Camera, Compass, Eye, Layers, RectangleHorizontal } from 'lucide-react';
+import { Camera, Compass, Eye, Layers, RectangleHorizontal, RotateCcw } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { getPresetForOpening } from '../data/openingCatalog';
 import {
@@ -16,6 +16,7 @@ import { getFloorTexture } from '../utils/textures';
 import { getConflictingFurnitureIds } from '../utils/clearance';
 import { isLightFixture } from '../data/furnitureCatalog';
 import { FurnitureMesh3D } from './FurnitureMesh3D';
+import { DraggablePanel } from './DraggablePanel';
 import type { FurnitureItem, Opening, Room, Wall } from '../types/floorplan';
 
 const MM_TO_M = 0.001;
@@ -676,84 +677,94 @@ const CameraHeightSliders: React.FC = React.memo(() => {
   const targetHeightPct = (clampedTargetMm / 2300) * 100;
 
   return (
-    <div className="absolute bottom-[178px] left-3 z-20 flex items-stretch gap-2 select-none">
-      {/* 1) 시선 높이 슬라이더 */}
-      <div
-        className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
-        title="마우스로 위아래 드래그해 카메라 시선 높이(0.1m~2.0m) 조절"
+    <div className="absolute bottom-[188px] left-3 z-20 flex items-stretch gap-2 select-none pointer-events-none">
+      {/* 1) 시선 높이 슬라이더 (드래그 이동 가능) */}
+      <DraggablePanel
+        handleTitle="상단 손잡이를 끌어서 '시선 높이' 패널 위치를 자유롭게 옮겨봐"
+        className="pointer-events-auto bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 pb-2.5 pt-1 shadow-xl items-center gap-1"
       >
-        <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
-        <span className="text-[11px] font-mono font-bold text-white leading-none">
-          {(clampedEyeMm / 1000).toFixed(2)}m
-        </span>
-        <div className="flex items-center gap-1.5 py-1">
-          <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
-            <span>2.0m</span>
-            <span>1.5m</span>
-            <span>1.0m</span>
-            <span>0.5m</span>
-            <span>바닥</span>
-          </div>
-          <div
-            ref={heightTrackRef}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setDraggingSlider('eye');
-              applyEyeHeightFromClientY(e.clientY);
-            }}
-            className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
-          >
+        <div
+          className="flex flex-col items-center gap-1.5"
+          title="마우스로 위아래 드래그해 카메라 시선 높이(0.1m~2.0m) 조절"
+        >
+          <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
+          <span className="text-[11px] font-mono font-bold text-white leading-none">
+            {(clampedEyeMm / 1000).toFixed(2)}m
+          </span>
+          <div className="flex items-center gap-1.5 py-1">
+            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+              <span>2.0m</span>
+              <span>1.5m</span>
+              <span>1.0m</span>
+              <span>0.5m</span>
+              <span>바닥</span>
+            </div>
             <div
-              className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
-              style={{ height: `${eyeHeightPct}%` }}
-            />
-            <div
-              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
-              style={{ bottom: `${eyeHeightPct}%` }}
-            />
+              ref={heightTrackRef}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraggingSlider('eye');
+                applyEyeHeightFromClientY(e.clientY);
+              }}
+              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+            >
+              <div
+                className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
+                style={{ height: `${eyeHeightPct}%` }}
+              />
+              <div
+                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
+                style={{ bottom: `${eyeHeightPct}%` }}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </DraggablePanel>
 
-      {/* 2) 타겟 높이 슬라이더 */}
-      <div
-        className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
-        title="마우스로 위아래 드래그해 카메라가 바라보는 타겟 높이(0.0m~2.3m) 조절"
+      {/* 2) 타겟 높이 슬라이더 (드래그 이동 가능) */}
+      <DraggablePanel
+        handleTitle="상단 손잡이를 끌어서 '타겟 높이' 패널 위치를 자유롭게 옮겨봐"
+        className="pointer-events-auto bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 pb-2.5 pt-1 shadow-xl items-center gap-1"
       >
-        <span className="text-[10px] font-bold text-amber-300 leading-none">타겟 높이</span>
-        <span className="text-[11px] font-mono font-bold text-white leading-none">
-          {(clampedTargetMm / 1000).toFixed(2)}m
-        </span>
-        <div className="flex items-center gap-1.5 py-1">
-          <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
-            <span>2.3m</span>
-            <span>1.7m</span>
-            <span>1.2m</span>
-            <span>0.6m</span>
-            <span>바닥</span>
-          </div>
-          <div
-            ref={targetTrackRef}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setDraggingSlider('target');
-              applyTargetHeightFromClientY(e.clientY);
-            }}
-            className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
-          >
+        <div
+          className="flex flex-col items-center gap-1.5"
+          title="마우스로 위아래 드래그해 카메라가 바라보는 타겟 높이(0.0m~2.3m) 조절"
+        >
+          <span className="text-[10px] font-bold text-amber-300 leading-none">타겟 높이</span>
+          <span className="text-[11px] font-mono font-bold text-white leading-none">
+            {(clampedTargetMm / 1000).toFixed(2)}m
+          </span>
+          <div className="flex items-center gap-1.5 py-1">
+            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+              <span>2.3m</span>
+              <span>1.7m</span>
+              <span>1.2m</span>
+              <span>0.6m</span>
+              <span>바닥</span>
+            </div>
             <div
-              className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-amber-600/70 to-yellow-400/80 pointer-events-none"
-              style={{ height: `${targetHeightPct}%` }}
-            />
-            <div
-              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
-              style={{ bottom: `${targetHeightPct}%` }}
-            />
+              ref={targetTrackRef}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraggingSlider('target');
+                applyTargetHeightFromClientY(e.clientY);
+              }}
+              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+            >
+              <div
+                className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-amber-600/70 to-yellow-400/80 pointer-events-none"
+                style={{ height: `${targetHeightPct}%` }}
+              />
+              <div
+                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
+                style={{ bottom: `${targetHeightPct}%` }}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </DraggablePanel>
     </div>
   );
 });
@@ -1044,6 +1055,7 @@ export const Viewport3D: React.FC = () => {
   const setCameraMode = useFloorPlanStore((s) => s.setCameraMode);
   const setFocalLengthMm = useFloorPlanStore((s) => s.setFocalLengthMm);
   const toggleViewportAspect16x9 = useFloorPlanStore((s) => s.toggleViewportAspect16x9);
+  const triggerPanelReset = useFloorPlanStore((s) => s.triggerPanelReset);
   const openRenderStudio = useFloorPlanStore((s) => s.openRenderStudio);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
@@ -1294,6 +1306,15 @@ export const Viewport3D: React.FC = () => {
 
           <button
             type="button"
+            onClick={triggerPanelReset}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border bg-slate-900/90 border-slate-700 text-sky-300 hover:bg-slate-800 hover:text-white transition"
+            title="마우스로 옮겨둔 시선·타겟 높이, WASD, 방별 시점, AI 수정창을 원래 위치로 한 번에 되돌려"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> 위치 초기화
+          </button>
+
+          <button
+            type="button"
             onClick={handleCaptureSnapshot}
             className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white shadow-md border border-fuchsia-400/50 transition"
             title="현재 3D 화면 구도 그대로 AI 사진급 실사 이미지로 변환!"
@@ -1309,12 +1330,15 @@ export const Viewport3D: React.FC = () => {
       {/* ★ 3D 화면 왼쪽: 시선 높이(0.1~2.0m) + 타겟 높이(0.0~2.3m) 나란히 세로 드래그 바 (독립 구독 컴포넌트) */}
       <CameraHeightSliders />
 
-      {/* ★ 3D 화면 왼쪽 하단: WASD + 방향키 전후좌우 이동 키패드 */}
-      <div
-        className="absolute bottom-14 left-3 z-20 bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl p-2 shadow-xl select-none"
-        title="키보드 WASD / 방향키 또는 버튼을 꾹 눌러 현재 각도 그대로 전후좌우 이동"
+      {/* ★ 3D 화면 왼쪽 하단: WASD + 방향키 전후좌우 이동 키패드 (드래그 이동 가능) */}
+      <DraggablePanel
+        handleTitle="상단 손잡이를 끌어서 WASD 이동 키패드 위치를 자유롭게 옮겨봐"
+        className="absolute bottom-14 left-3 z-20 bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2 pb-2 pt-1 shadow-xl select-none"
       >
-        <div className="grid grid-cols-3 gap-1 w-[132px]">
+        <div
+          title="키보드 WASD / 방향키 또는 버튼을 꾹 눌러 현재 각도 그대로 전후좌우 이동"
+        >
+          <div className="grid grid-cols-3 gap-1 w-[132px]">
           <div />
           <button
             type="button"
@@ -1392,34 +1416,41 @@ export const Viewport3D: React.FC = () => {
         <div className="text-[9px] text-slate-400 text-center mt-1">
           WASD · 방향키 이동
         </div>
-      </div>
-
-      {/* 하단 방별 원클릭 시점 이동 바 */}
-      {project.rooms.length > 0 && (
-        <div className="absolute bottom-3 left-3 right-3 z-10 flex items-center gap-1.5 overflow-x-auto bg-slate-950/80 backdrop-blur-sm border border-slate-800 rounded-xl p-1.5">
-          <span className="text-[11px] font-semibold text-slate-400 px-2 shrink-0">
-            방별 시점:
-          </span>
-          {project.rooms.map((room) => {
-            const isActive = activeRoomCameraId === room.id;
-            const shortName = room.name.replace(/\s*\(추정\)/g, '');
-            return (
-              <button
-                key={room.id}
-                type="button"
-                onClick={() => focusRoomCamera(room.id)}
-                title={`${shortName} 안으로 카메라 시점 바로 이동`}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition border ${
-                  isActive
-                    ? 'bg-violet-600 border-violet-400 text-white shadow'
-                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                {shortName}
-              </button>
-            );
-          })}
         </div>
+      </DraggablePanel>
+
+      {/* 하단 방별 원클릭 시점 이동 바 (좌측 손잡이로 드래그 이동 가능) */}
+      {project.rooms.length > 0 && (
+        <DraggablePanel
+          handlePosition="left"
+          handleTitle="왼쪽 손잡이를 끌어서 '방별 시점' 바 위치를 자유롭게 옮겨봐"
+          className="absolute bottom-3 left-3 right-3 z-10 bg-slate-950/85 backdrop-blur-sm border border-slate-800 rounded-xl p-1.5 shadow-xl"
+        >
+          <div className="flex-1 flex items-center gap-1.5 overflow-x-auto min-w-0">
+            <span className="text-[11px] font-semibold text-slate-400 px-1.5 shrink-0">
+              방별 시점:
+            </span>
+            {project.rooms.map((room) => {
+              const isActive = activeRoomCameraId === room.id;
+              const shortName = room.name.replace(/\s*\(추정\)/g, '');
+              return (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => focusRoomCamera(room.id)}
+                  title={`${shortName} 안으로 카메라 시점 바로 이동`}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition border ${
+                    isActive
+                      ? 'bg-violet-600 border-violet-400 text-white shadow'
+                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  {shortName}
+                </button>
+              );
+            })}
+          </div>
+        </DraggablePanel>
       )}
 
       <Canvas
