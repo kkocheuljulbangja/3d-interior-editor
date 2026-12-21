@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Camera, Compass, Eye, Layers } from 'lucide-react';
+import { Camera, Compass, Eye, Layers, RectangleHorizontal } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { getPresetForOpening } from '../data/openingCatalog';
 import {
@@ -917,6 +917,107 @@ const CameraRig: React.FC<{
   );
 };
 
+/** 오른쪽 3D 뷰포트 위에 실제 AI 실사 렌더링과 동일한 16:9 영역을 보여주는 세이프 프레임 오버레이 */
+const SafeFrame16x9Overlay: React.FC<{
+  containerRef: React.RefObject<HTMLDivElement | null>;
+}> = React.memo(({ containerRef }) => {
+  const [box, setBox] = useState<{
+    w: number;
+    h: number;
+    frameW: number;
+    frameH: number;
+    padX: number;
+    padY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      const targetRatio = 16 / 9;
+      const curRatio = w / h;
+      let frameW = w;
+      let frameH = h;
+      if (curRatio > targetRatio) {
+        frameH = h;
+        frameW = h * targetRatio;
+      } else {
+        frameW = w;
+        frameH = w / targetRatio;
+      }
+      setBox({
+        w,
+        h,
+        frameW,
+        frameH,
+        padX: (w - frameW) / 2,
+        padY: (h - frameH) / 2,
+      });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [containerRef]);
+
+  if (!box) return null;
+
+  return (
+    <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden select-none">
+      {/* 상하 레터박스 또는 좌우 필러박스 어두운 마스크 (렌더링 시 잘릴 바깥 영역) */}
+      {box.padY > 1 && (
+        <>
+          <div
+            className="absolute top-0 left-0 right-0 bg-slate-950/72"
+            style={{ height: `${box.padY}px` }}
+          />
+          <div
+            className="absolute bottom-0 left-0 right-0 bg-slate-950/72"
+            style={{ height: `${box.padY}px` }}
+          />
+        </>
+      )}
+      {box.padX > 1 && (
+        <>
+          <div
+            className="absolute top-0 bottom-0 left-0 bg-slate-950/72"
+            style={{ width: `${box.padX}px` }}
+          />
+          <div
+            className="absolute top-0 bottom-0 right-0 bg-slate-950/72"
+            style={{ width: `${box.padX}px` }}
+          />
+        </>
+      )}
+
+      {/* 실제 16:9 렌더링 영역 프레임 + 은은한 3분할 구도선 */}
+      <div
+        className="absolute border-2 border-amber-400/90 shadow-[0_0_0_1px_rgba(15,23,42,0.8)]"
+        style={{
+          left: `${box.padX}px`,
+          top: `${box.padY}px`,
+          width: `${box.frameW}px`,
+          height: `${box.frameH}px`,
+        }}
+      >
+        {/* 3분할 구도 가이드선 (사진/인테리어 구도용) */}
+        <div className="absolute top-1/3 left-0 right-0 h-px bg-amber-300/20" />
+        <div className="absolute top-2/3 left-0 right-0 h-px bg-amber-300/20" />
+        <div className="absolute left-1/3 top-0 bottom-0 w-px bg-amber-300/20" />
+        <div className="absolute left-2/3 top-0 bottom-0 w-px bg-amber-300/20" />
+
+        {/* 좌상단 16:9 프레임 배지 */}
+        <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 border border-amber-400/50 text-[10px] font-mono font-bold text-amber-300">
+          16:9 렌더링 구도 틀 (Full HD)
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export const Viewport3D: React.FC = () => {
   // liveCameraPose를 제외하고 필요한 슬라이스만 개별 구독 -> 카메라 이동 시 3D 씬 전체 리렌더링 차단!
   const project = useFloorPlanStore((s) => s.project);
@@ -929,6 +1030,7 @@ export const Viewport3D: React.FC = () => {
   const cameraMode = useFloorPlanStore((s) => s.cameraMode);
   const activeRoomCameraId = useFloorPlanStore((s) => s.activeRoomCameraId);
   const focalLengthMm = useFloorPlanStore((s) => s.focalLengthMm);
+  const viewportAspect16x9 = useFloorPlanStore((s) => s.viewportAspect16x9);
   const setSelection = useFloorPlanStore((s) => s.setSelection);
   const deleteWall = useFloorPlanStore((s) => s.deleteWall);
   const deleteOpening = useFloorPlanStore((s) => s.deleteOpening);
@@ -941,6 +1043,7 @@ export const Viewport3D: React.FC = () => {
   const focusRoomCamera = useFloorPlanStore((s) => s.focusRoomCamera);
   const setCameraMode = useFloorPlanStore((s) => s.setCameraMode);
   const setFocalLengthMm = useFloorPlanStore((s) => s.setFocalLengthMm);
+  const toggleViewportAspect16x9 = useFloorPlanStore((s) => s.toggleViewportAspect16x9);
   const openRenderStudio = useFloorPlanStore((s) => s.openRenderStudio);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
@@ -1177,6 +1280,19 @@ export const Viewport3D: React.FC = () => {
 
           <button
             type="button"
+            onClick={toggleViewportAspect16x9}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+              viewportAspect16x9
+                ? 'bg-amber-600/85 border-amber-300 text-white shadow'
+                : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:bg-slate-800'
+            }`}
+            title="AI 실사 렌더링 결과와 동일한 16:9 구도 틀(세이프 프레임) 보이기/숨기기"
+          >
+            <RectangleHorizontal className="w-3.5 h-3.5" /> 16:9 틀
+          </button>
+
+          <button
+            type="button"
             onClick={handleCaptureSnapshot}
             className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white shadow-md border border-fuchsia-400/50 transition"
             title="현재 3D 화면 구도 그대로 AI 사진급 실사 이미지로 변환!"
@@ -1185,6 +1301,9 @@ export const Viewport3D: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* ★ 16:9 렌더링 구도 틀 (세이프 프레임) 오버레이 */}
+      {viewportAspect16x9 && <SafeFrame16x9Overlay containerRef={canvasContainerRef} />}
 
       {/* ★ 3D 화면 왼쪽: 시선 높이(0.1~2.0m) + 타겟 높이(0.0~2.3m) 나란히 세로 드래그 바 (독립 구독 컴포넌트) */}
       <CameraHeightSliders />

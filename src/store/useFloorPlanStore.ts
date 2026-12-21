@@ -28,6 +28,16 @@ import type { LightingPreset } from '../data/materialCatalog';
 
 export type CameraMode = 'orbit' | 'eye_level';
 
+export type FurnitureAlignMode =
+  | 'left'
+  | 'centerX'
+  | 'right'
+  | 'top'
+  | 'centerY'
+  | 'bottom'
+  | 'distributeX'
+  | 'distributeY';
+
 export interface CameraRequest {
   id: number;
   mode: CameraMode;
@@ -73,6 +83,8 @@ interface FloorPlanStore {
   focalLengthMm: number;
   /** 2D 평면도에 카메라/타겟/시야각 부채꼴 표시 여부 */
   showCameraIn2D: boolean;
+  /** 3D 뷰포트 16:9 렌더링 구도 틀(세이프 프레임) 표시 여부 */
+  viewportAspect16x9: boolean;
   /** 현재 3D 뷰포트의 실시간 카메라 위치 & 타겟 위치 (mm) */
   liveCameraPose: LiveCameraPoseMm;
 
@@ -83,6 +95,7 @@ interface FloorPlanStore {
   toggleShowCeiling: () => void;
   setFocalLengthMm: (mm: number) => void;
   toggleShowCameraIn2D: () => void;
+  toggleViewportAspect16x9: () => void;
   syncLiveCameraPose: (pose: LiveCameraPoseMm) => void;
   setManualCameraPose: (
     patch: {
@@ -155,14 +168,18 @@ interface FloorPlanStore {
   updateRoom: (roomId: string, patch: { name?: string; floorMaterialId?: string }) => void;
   deleteRoom: (roomId: string) => void;
 
-  // 3단계: 가구 CRUD & 안 A/B/C 비교 슬롯 & 클립보드 복붙
+  // 3단계: 가구 CRUD & 안 A/B/C 비교 슬롯 & 클립보드 복붙 & 다중 선택 정렬(Align)
   layoutSlots: Record<LayoutSlotKey, FurnitureItem[] | null>;
   activeSlot: LayoutSlotKey | null;
+  selectedFurnitureIds: string[];
   clipboardFurniture: FurnitureItem | null;
   clipboardPasteCount: number;
   toastMessage: string | null;
   showToast: (msg: string) => void;
   clearToast: () => void;
+  toggleFurnitureMultiSelect: (id: string) => void;
+  selectSameCategoryFurniture: (id: string) => void;
+  alignSelectedFurniture: (mode: FurnitureAlignMode) => void;
   addFurniture: (category: FurnitureCategory, position?: Point2D) => string;
   updateFurniture: (
     id: string,
@@ -224,12 +241,14 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   cameraRequest: null,
   focalLengthMm: 24,
   showCameraIn2D: true,
+  viewportAspect16x9: false,
   liveCameraPose: {
     position: { x: 10500, y: 21000, z: 14000 },
     target: { x: 8500, y: 6000, z: 0 },
   },
   layoutSlots: { A: null, B: null, C: null },
   activeSlot: null,
+  selectedFurnitureIds: [],
   clipboardFurniture: null,
   clipboardPasteCount: 0,
   toastMessage: null,
@@ -398,6 +417,8 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   setFocalLengthMm: (mm) =>
     set({ focalLengthMm: Math.max(10, Math.min(85, Math.round(mm) || 24)) }),
   toggleShowCameraIn2D: () => set((s) => ({ showCameraIn2D: !s.showCameraIn2D })),
+  toggleViewportAspect16x9: () =>
+    set((s) => ({ viewportAspect16x9: !s.viewportAspect16x9 })),
   syncLiveCameraPose: (pose) => set({ liveCameraPose: pose }),
   setManualCameraPose: (patch, immediate = true) => {
     const cur = get().liveCameraPose;
@@ -548,10 +569,154 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   setSelectedWindowStyle: (style) => set({ selectedWindowStyle: style }),
   toggleOrthoSnap: () => set((s) => ({ orthoSnap: !s.orthoSnap })),
   setGridSnapMm: (mm) => set({ gridSnapMm: mm }),
-  setSelection: (target) => set({ selection: target }),
+  setSelection: (target) =>
+    set({
+      selection: target,
+      selectedFurnitureIds: target?.type === 'furniture' ? [target.id] : [],
+    }),
+
+  toggleFurnitureMultiSelect: (id) =>
+    set((s) => {
+      const exists = s.selectedFurnitureIds.includes(id);
+      const nextIds = exists
+        ? s.selectedFurnitureIds.filter((fid) => fid !== id)
+        : [...s.selectedFurnitureIds, id];
+      const nextPrimary = nextIds.length > 0 ? nextIds[nextIds.length - 1] : null;
+      return {
+        selectedFurnitureIds: nextIds,
+        selection: nextPrimary ? { type: 'furniture', id: nextPrimary } : null,
+      };
+    }),
+
+  selectSameCategoryFurniture: (id) =>
+    set((s) => {
+      const target = s.project.furniture.find((f) => f.id === id);
+      if (!target) return s;
+      const sameIds = s.project.furniture
+        .filter((f) => f.category === target.category)
+        .map((f) => f.id);
+      return {
+        selectedFurnitureIds: sameIds,
+        selection: { type: 'furniture', id },
+        toastMessage: `'${target.name}' ${sameIds.length}개 모두 선택됨! 상단 정렬 버튼을 눌러봐`,
+      };
+    }),
+
+  alignSelectedFurniture: (mode) =>
+    set((s) => {
+      const ids = s.selectedFurnitureIds;
+      if (ids.length < 2) return s;
+      const targets = s.project.furniture.filter((f) => ids.includes(f.id));
+      if (targets.length < 2) return s;
+
+      // 회전 감안한 각 가구의 대략적인 반폭/반깊이 계산 (끝선 정렬용)
+      const getHalfBounds = (f: FurnitureItem) => {
+        const rad = (f.rotationDeg * Math.PI) / 180;
+        const c = Math.abs(Math.cos(rad));
+        const sn = Math.abs(Math.sin(rad));
+        const hw = (f.dimensionsMm.width * c + f.dimensionsMm.depth * sn) / 2;
+        const hd = (f.dimensionsMm.width * sn + f.dimensionsMm.depth * c) / 2;
+        return { hw, hd };
+      };
+
+      const posMap = new Map<string, { x: number; y: number }>();
+
+      if (mode === 'left') {
+        const minEdge = Math.min(...targets.map((f) => f.position.x - getHalfBounds(f).hw));
+        targets.forEach((f) => {
+          const { hw } = getHalfBounds(f);
+          posMap.set(f.id, { x: Math.round(minEdge + hw), y: f.position.y });
+        });
+      } else if (mode === 'right') {
+        const maxEdge = Math.max(...targets.map((f) => f.position.x + getHalfBounds(f).hw));
+        targets.forEach((f) => {
+          const { hw } = getHalfBounds(f);
+          posMap.set(f.id, { x: Math.round(maxEdge - hw), y: f.position.y });
+        });
+      } else if (mode === 'centerX') {
+        const avgX = Math.round(
+          targets.reduce((acc, f) => acc + f.position.x, 0) / targets.length
+        );
+        targets.forEach((f) => posMap.set(f.id, { x: avgX, y: f.position.y }));
+      } else if (mode === 'top') {
+        const minEdge = Math.min(...targets.map((f) => f.position.y - getHalfBounds(f).hd));
+        targets.forEach((f) => {
+          const { hd } = getHalfBounds(f);
+          posMap.set(f.id, { x: f.position.x, y: Math.round(minEdge + hd) });
+        });
+      } else if (mode === 'bottom') {
+        const maxEdge = Math.max(...targets.map((f) => f.position.y + getHalfBounds(f).hd));
+        targets.forEach((f) => {
+          const { hd } = getHalfBounds(f);
+          posMap.set(f.id, { x: f.position.x, y: Math.round(maxEdge - hd) });
+        });
+      } else if (mode === 'centerY') {
+        const avgY = Math.round(
+          targets.reduce((acc, f) => acc + f.position.y, 0) / targets.length
+        );
+        targets.forEach((f) => posMap.set(f.id, { x: f.position.x, y: avgY }));
+      } else if (mode === 'distributeX' && targets.length >= 3) {
+        const sorted = [...targets].sort((a, b) => a.position.x - b.position.x);
+        const firstX = sorted[0].position.x;
+        const lastX = sorted[sorted.length - 1].position.x;
+        const step = (lastX - firstX) / (sorted.length - 1);
+        sorted.forEach((f, idx) => {
+          posMap.set(f.id, { x: Math.round(firstX + step * idx), y: f.position.y });
+        });
+      } else if (mode === 'distributeY' && targets.length >= 3) {
+        const sorted = [...targets].sort((a, b) => a.position.y - b.position.y);
+        const firstY = sorted[0].position.y;
+        const lastY = sorted[sorted.length - 1].position.y;
+        const step = (lastY - firstY) / (sorted.length - 1);
+        sorted.forEach((f, idx) => {
+          posMap.set(f.id, { x: f.position.x, y: Math.round(firstY + step * idx) });
+        });
+      } else {
+        return s;
+      }
+
+      const modeLabelMap: Record<FurnitureAlignMode, string> = {
+        left: '왼쪽 맞춤',
+        centerX: '세로 중앙선 맞춤',
+        right: '오른쪽 맞춤',
+        top: '위쪽 맞춤',
+        centerY: '가로 중앙선 맞춤',
+        bottom: '아래쪽 맞춤',
+        distributeX: '가로 일정 간격 정렬',
+        distributeY: '세로 일정 간격 정렬',
+      };
+
+      return {
+        history: [...s.history.slice(-49), cloneProject(s.project)],
+        future: [],
+        project: {
+          ...s.project,
+          furniture: s.project.furniture.map((f) => {
+            const np = posMap.get(f.id);
+            return np ? { ...f, position: { ...f.position, x: np.x, y: np.y } } : f;
+          }),
+        },
+        toastMessage: `${targets.length}개 항목 ${modeLabelMap[mode]} 완료!`,
+      };
+    }),
 
   deleteSelected: () => {
     const state = get();
+    if (state.selectedFurnitureIds.length > 1) {
+      const idSet = new Set(state.selectedFurnitureIds);
+      set((s) => ({
+        history: [...s.history.slice(-49), cloneProject(s.project)],
+        future: [],
+        project: {
+          ...s.project,
+          furniture: s.project.furniture.filter((f) => !idSet.has(f.id)),
+        },
+        selection: null,
+        selectedFurnitureIds: [],
+        toastMessage: `${idSet.size}개 항목 삭제됨`,
+      }));
+      return;
+    }
     const sel = state.selection;
     if (!sel) return;
     if (sel.type === 'furniture') {

@@ -89,12 +89,16 @@ export const Canvas2D: React.FC = () => {
     orthoSnap,
     gridSnapMm,
     selection,
+    selectedFurnitureIds,
     underlay,
     viewResetTick,
     focalLengthMm,
     showCameraIn2D,
     liveCameraPose,
     setSelection,
+    toggleFurnitureMultiSelect,
+    selectSameCategoryFurniture,
+    alignSelectedFurniture,
     setSelectedDoorStyle,
     setSelectedWindowStyle,
     setManualCameraPose,
@@ -119,6 +123,11 @@ export const Canvas2D: React.FC = () => {
   const [scale, setScale] = useState(0.032); // 1000mm = 32px
   const [pan, setPan] = useState({ x: 55, y: 75 });
   const [isPanning, setIsPanning] = useState(false);
+  // 가구/조명 드래그 시 다른 항목과 줄이 맞을 때 표시되는 자석 가이드선
+  const [alignGuides, setAlignGuides] = useState<{
+    x?: { value: number; fromY: number; toY: number };
+    y?: { value: number; fromX: number; toX: number };
+  } | null>(null);
   const panOriginRef = useRef({ mx: 0, my: 0, px: 0, py: 0 });
 
   // 그리기 진행 상태
@@ -378,10 +387,14 @@ export const Canvas2D: React.FC = () => {
     if (activeTool === 'select') {
       const hitRadius = Math.max(240, 14 / scale);
 
-      // 0) 가구 클릭 & 드래그 시작
+      // 0) 가구 클릭 & 드래그 시작 (Shift+클릭 시 다중 선택으로 줄 맞추기 지원)
       for (let i = project.furniture.length - 1; i >= 0; i--) {
         const f = project.furniture[i];
         if (isPointInFurniture(raw, f)) {
+          if (e.shiftKey) {
+            toggleFurnitureMultiSelect(f.id);
+            return;
+          }
           setSelection({ type: 'furniture', id: f.id });
           pushHistorySnapshot();
           setFurnitureDrag({
@@ -515,12 +528,47 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
-    // 가구 바닥 드래그 이동 중 (25mm 스냅)
+    // 가구 바닥 드래그 이동 중 (25mm 스냅 + 다른 가구/조명 중심선 자석 스냅 가이드선)
     if (furnitureDrag) {
       const target = project.furniture.find((f) => f.id === furnitureDrag.id);
       if (target) {
-        const nextX = Math.round((raw.x - furnitureDrag.offsetXMm) / 25) * 25;
-        const nextY = Math.round((raw.y - furnitureDrag.offsetYMm) / 25) * 25;
+        let nextX = Math.round((raw.x - furnitureDrag.offsetXMm) / 25) * 25;
+        let nextY = Math.round((raw.y - furnitureDrag.offsetYMm) / 25) * 25;
+
+        // 다른 가구/조명과의 가로(Y)·세로(X) 중심선 자석 스냅 (120mm 이내, Alt 누르면 임시 해제)
+        const SNAP_THRESHOLD = 120;
+        let guideX: { value: number; fromY: number; toY: number } | undefined;
+        let guideY: { value: number; fromX: number; toX: number } | undefined;
+
+        if (!e.altKey) {
+          let bestDx = SNAP_THRESHOLD + 1;
+          let bestDy = SNAP_THRESHOLD + 1;
+          for (const other of project.furniture) {
+            if (other.id === target.id) continue;
+            const dx = Math.abs(other.position.x - nextX);
+            if (dx <= SNAP_THRESHOLD && dx < bestDx) {
+              bestDx = dx;
+              nextX = other.position.x;
+              guideX = {
+                value: other.position.x,
+                fromY: Math.min(other.position.y, nextY) - 600,
+                toY: Math.max(other.position.y, nextY) + 600,
+              };
+            }
+            const dy = Math.abs(other.position.y - nextY);
+            if (dy <= SNAP_THRESHOLD && dy < bestDy) {
+              bestDy = dy;
+              nextY = other.position.y;
+              guideY = {
+                value: other.position.y,
+                fromX: Math.min(other.position.x, nextX) - 600,
+                toX: Math.max(other.position.x, nextX) + 600,
+              };
+            }
+          }
+        }
+
+        setAlignGuides(guideX || guideY ? { x: guideX, y: guideY } : null);
         updateFurnitureLive(furnitureDrag.id, {
           position: { x: nextX, y: nextY, z: target.position.z },
         });
@@ -615,6 +663,7 @@ export const Canvas2D: React.FC = () => {
     }
     if (furnitureDrag) {
       setFurnitureDrag(null);
+      setAlignGuides(null);
       return;
     }
     if (openingEditDrag) {
@@ -819,9 +868,9 @@ export const Canvas2D: React.FC = () => {
           )}
         </div>
 
-        {/* 선택된 가구 90도 회전 + 삭제 빠른 버튼 */}
+        {/* 선택된 가구 복제/회전/같은종류선택 + 삭제 빠른 버튼 */}
         {selectionLabel && (
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             {selectedFurnitureItem && (
               <>
                 <button
@@ -832,6 +881,23 @@ export const Canvas2D: React.FC = () => {
                 >
                   <Copy className="w-3.5 h-3.5" /> 복제 (Ctrl+D)
                 </button>
+                {project.furniture.filter((f) => f.category === selectedFurnitureItem.category)
+                  .length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => selectSameCategoryFurniture(selectedFurnitureItem.id)}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white shadow-lg"
+                    title="같은 종류 조명·가구를 한 번에 선택해서 줄 맞추기(정렬)"
+                  >
+                    같은 종류 모두 선택 (
+                    {
+                      project.furniture.filter(
+                        (f) => f.category === selectedFurnitureItem.category
+                      ).length
+                    }
+                    )
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => rotateFurniture(selectedFurnitureItem.id, 90)}
@@ -854,8 +920,88 @@ export const Canvas2D: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              선택된 {selectionLabel} 삭제 (Del)
+              {selectedFurnitureIds.length > 1
+                ? `${selectedFurnitureIds.length}개 일괄 삭제 (Del)`
+                : `선택된 ${selectionLabel} 삭제 (Del)`}
             </button>
+          </div>
+        )}
+
+        {/* ★ 다중 선택 시 정렬(Align) & 등간격 배치 바 (Shift+클릭 또는 같은 종류 모두 선택) */}
+        {selectedFurnitureIds.length >= 2 && (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1 bg-slate-900/95 border border-amber-400/60 rounded-lg px-2 py-1.5 shadow-2xl">
+            <span className="text-[11px] font-bold text-amber-300 px-1">
+              정렬 ({selectedFurnitureIds.length}개):
+            </span>
+            <button
+              type="button"
+              onClick={() => alignSelectedFurniture('centerY')}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-amber-600/40 border border-slate-700 text-[11px] font-semibold text-white"
+              title="선택한 항목들을 가로 일렬(같은 높이 Y)로 맞춤"
+            >
+              ↔ 가로 일렬
+            </button>
+            <button
+              type="button"
+              onClick={() => alignSelectedFurniture('centerX')}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-amber-600/40 border border-slate-700 text-[11px] font-semibold text-white"
+              title="선택한 항목들을 세로 일렬(같은 위치 X)로 맞춤"
+            >
+              ↕ 세로 일렬
+            </button>
+            <button
+              type="button"
+              onClick={() => alignSelectedFurniture('left')}
+              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200"
+              title="왼쪽 끝선 맞춤"
+            >
+              ⬅ 좌
+            </button>
+            <button
+              type="button"
+              onClick={() => alignSelectedFurniture('right')}
+              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200"
+              title="오른쪽 끝선 맞춤"
+            >
+              우 ➡
+            </button>
+            <button
+              type="button"
+              onClick={() => alignSelectedFurniture('top')}
+              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200"
+              title="위쪽 끝선 맞춤"
+            >
+              ⬆ 상
+            </button>
+            <button
+              type="button"
+              onClick={() => alignSelectedFurniture('bottom')}
+              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200"
+              title="아래쪽 끝선 맞춤"
+            >
+              하 ⬇
+            </button>
+            {selectedFurnitureIds.length >= 3 && (
+              <>
+                <span className="w-px h-4 bg-slate-700 mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => alignSelectedFurniture('distributeX')}
+                  className="px-2 py-1 rounded bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[11px] font-semibold text-sky-200"
+                  title="선택한 항목들을 가로 방향으로 완벽히 같은 간격으로 배치"
+                >
+                  ⋯ 가로 등간격
+                </button>
+                <button
+                  type="button"
+                  onClick={() => alignSelectedFurniture('distributeY')}
+                  className="px-2 py-1 rounded bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[11px] font-semibold text-sky-200"
+                  title="선택한 항목들을 세로 방향으로 완벽히 같은 간격으로 배치"
+                >
+                  ⋮ 세로 등간격
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -1367,7 +1513,9 @@ export const Canvas2D: React.FC = () => {
 
           {/* ★ 3단계: 가구 2D 배치 및 방문 간섭 경고 */}
           {project.furniture.map((item) => {
-            const isSel = selection?.type === 'furniture' && selection.id === item.id;
+            const isPrimarySel = selection?.type === 'furniture' && selection.id === item.id;
+            const isMultiSel = selectedFurnitureIds.includes(item.id);
+            const isSel = isPrimarySel;
             const hasConflict = conflictingFurnitureIds.has(item.id);
             const w = item.dimensionsMm.width;
             const d = item.dimensionsMm.depth;
@@ -1386,8 +1534,16 @@ export const Canvas2D: React.FC = () => {
                   rx={40}
                   fill={hasConflict ? 'rgba(239, 68, 68, 0.32)' : item.color}
                   fillOpacity={hasConflict ? 1 : 0.72}
-                  stroke={hasConflict ? '#ef4444' : isSel ? '#38bdf8' : '#1e293b'}
-                  strokeWidth={(hasConflict || isSel ? 3.5 : 2) / scale}
+                  stroke={
+                    hasConflict
+                      ? '#ef4444'
+                      : isPrimarySel
+                        ? '#38bdf8'
+                        : isMultiSel
+                          ? '#fbbf24'
+                          : '#1e293b'
+                  }
+                  strokeWidth={(hasConflict || isPrimarySel || isMultiSel ? 3.5 : 2) / scale}
                 />
                 {/* L자 소파 카우치 방향 2D 시각 표시 */}
                 {item.category === 'sofa_l' && (
@@ -1598,6 +1754,34 @@ export const Canvas2D: React.FC = () => {
               </g>
             );
           })}
+
+          {/* ★ 가구·조명 드래그 시 자석 정렬(Align) 스마트 가이드선 */}
+          {alignGuides && (
+            <g style={{ pointerEvents: 'none' }}>
+              {alignGuides.x && (
+                <line
+                  x1={alignGuides.x.value}
+                  y1={alignGuides.x.fromY}
+                  x2={alignGuides.x.value}
+                  y2={alignGuides.x.toY}
+                  stroke="#fbbf24"
+                  strokeWidth={2 / scale}
+                  strokeDasharray={`${8 / scale} ${5 / scale}`}
+                />
+              )}
+              {alignGuides.y && (
+                <line
+                  x1={alignGuides.y.fromX}
+                  y1={alignGuides.y.value}
+                  x2={alignGuides.y.toX}
+                  y2={alignGuides.y.value}
+                  stroke="#fbbf24"
+                  strokeWidth={2 / scale}
+                  strokeDasharray={`${8 / scale} ${5 / scale}`}
+                />
+              )}
+            </g>
+          )}
 
           {/* ★ 선택된 가구의 벽·인접 가구 남은 거리(mm) 동선 치수선 */}
           {selectedFurnitureClearance && (
