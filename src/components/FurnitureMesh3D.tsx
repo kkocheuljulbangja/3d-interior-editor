@@ -928,6 +928,114 @@ export const FurnitureMesh3D: React.FC<{
           </group>
         );
 
+      case 'curtain_sheer': {
+        const pleatCount = Math.max(6, Math.min(20, Math.round(w / 0.18)));
+        const pleatW = w / pleatCount;
+        return (
+          <group>
+            {/* 상단 커튼 레일 */}
+            <mesh position={[0, h - 0.015, 0]}>
+              <boxGeometry args={[w + 0.04, 0.03, Math.max(0.05, d * 0.5)]} />
+              <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.3} />
+            </mesh>
+            {/* 반투명 쉬폰 주름 패널 */}
+            {Array.from({ length: pleatCount }).map((_, idx) => {
+              const px = -w / 2 + pleatW * (idx + 0.5);
+              const zOff = idx % 2 === 0 ? d * 0.18 : -d * 0.18;
+              return (
+                <mesh key={idx} position={[px, (h - 0.03) / 2, zOff]}>
+                  <cylinderGeometry
+                    args={[pleatW * 0.56, pleatW * 0.56, h - 0.03, 10]}
+                  />
+                  <meshStandardMaterial
+                    color={mainColor}
+                    transparent
+                    opacity={0.72}
+                    roughness={0.95}
+                  />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      }
+
+      case 'curtain_blackout': {
+        const sideW = w * 0.34;
+        const sidePleats = Math.max(3, Math.min(8, Math.round(sideW / 0.15)));
+        const pW = sideW / sidePleats;
+        return (
+          <group>
+            {/* 상단 이중 커튼 레일 */}
+            <mesh position={[0, h - 0.015, 0]}>
+              <boxGeometry args={[w + 0.06, 0.035, Math.max(0.08, d * 0.75)]} />
+              <meshStandardMaterial color="#cbd5e1" roughness={0.4} metalness={0.35} />
+            </mesh>
+            {/* 가운데 은은한 속커튼 */}
+            <mesh position={[0, (h - 0.03) / 2, -d * 0.22]}>
+              <boxGeometry args={[w * 0.96, h - 0.04, 0.025]} />
+              <meshStandardMaterial
+                color="#faf8f5"
+                transparent
+                opacity={0.52}
+                roughness={0.95}
+              />
+            </mesh>
+            {/* 좌측 암막 커튼 주름 */}
+            {Array.from({ length: sidePleats }).map((_, idx) => {
+              const px = -w / 2 + pW * (idx + 0.5);
+              const zOff = d * 0.18 + (idx % 2 === 0 ? 0.02 : -0.02);
+              return (
+                <mesh key={`l_${idx}`} position={[px, (h - 0.03) / 2, zOff]}>
+                  <cylinderGeometry args={[pW * 0.58, pW * 0.58, h - 0.03, 10]} />
+                  <meshStandardMaterial color={mainColor} {...matProps} />
+                </mesh>
+              );
+            })}
+            {/* 우측 암막 커튼 주름 */}
+            {Array.from({ length: sidePleats }).map((_, idx) => {
+              const px = w / 2 - sideW + pW * (idx + 0.5);
+              const zOff = d * 0.18 + (idx % 2 === 0 ? 0.02 : -0.02);
+              return (
+                <mesh key={`r_${idx}`} position={[px, (h - 0.03) / 2, zOff]}>
+                  <cylinderGeometry args={[pW * 0.58, pW * 0.58, h - 0.03, 10]} />
+                  <meshStandardMaterial color={mainColor} {...matProps} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      }
+
+      case 'blind_venetian': {
+        const slatCount = Math.max(8, Math.min(28, Math.round(h / 0.065)));
+        const stepY = (h - 0.07) / slatCount;
+        return (
+          <group>
+            {/* 상단 헤드레일 */}
+            <mesh position={[0, h - 0.025, 0]}>
+              <boxGeometry args={[w + 0.02, 0.05, Math.max(0.05, d)]} />
+              <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.25} />
+            </mesh>
+            {/* 가로 슬랫 날개 */}
+            {Array.from({ length: slatCount }).map((_, idx) => {
+              const sy = 0.03 + stepY * (idx + 0.5);
+              return (
+                <mesh key={idx} position={[0, sy, 0]} rotation={[0.25, 0, 0]}>
+                  <boxGeometry args={[w, 0.014, Math.max(0.035, d * 0.72)]} />
+                  <meshStandardMaterial color={mainColor} {...matProps} />
+                </mesh>
+              );
+            })}
+            {/* 하단 무게추 바 */}
+            <mesh position={[0, 0.015, 0]}>
+              <boxGeometry args={[w, 0.028, Math.max(0.04, d * 0.75)]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
+            </mesh>
+          </group>
+        );
+      }
+
       case 'partition':
       default:
         return (

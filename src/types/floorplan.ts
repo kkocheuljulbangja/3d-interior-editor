@@ -96,7 +96,10 @@ export type FurnitureCategory =
   | 'downlight'
   | 't5_indirect'
   | 'pendant_light'
-  | 'wall_sconce';
+  | 'wall_sconce'
+  | 'curtain_sheer'
+  | 'curtain_blackout'
+  | 'blind_venetian';
 
 export interface FurnitureItem {
   id: string;

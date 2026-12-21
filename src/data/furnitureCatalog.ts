@@ -3,7 +3,13 @@ import type { FurnitureCategory, FurnitureItem } from '../types/floorplan';
 export interface FurniturePreset {
   category: FurnitureCategory;
   name: string;
-  group: '거실·침실' | '주방·다이닝' | '화장실·욕실' | '조명 디자인' | '수납·서재·기타';
+  group:
+    | '거실·침실'
+    | '주방·다이닝'
+    | '조명 디자인'
+    | '커튼·블라인드'
+    | '화장실·욕실'
+    | '수납·서재·기타';
   dimensionsMm: { width: number; depth: number; height: number };
   /** 바닥으로부터 띄우는 높이 (mm, 벽 돌출장·욕실 거울·주방 상부장용) */
   elevationMm?: number;
@@ -409,6 +415,37 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#ffd99e',
     material: 'metal',
     shortIcon: '🕯',
+  },
+  // 커튼 · 블라인드 (색상·크기·높이 자유 조절!)
+  {
+    category: 'curtain_sheer',
+    name: '쉬폰 · 속커튼',
+    group: '커튼·블라인드',
+    dimensionsMm: { width: 2400, depth: 120, height: 2250 },
+    elevationMm: 0,
+    color: '#f8f6f2',
+    material: 'fabric',
+    shortIcon: '🪟',
+  },
+  {
+    category: 'curtain_blackout',
+    name: '암막 · 이중 커튼',
+    group: '커튼·블라인드',
+    dimensionsMm: { width: 2400, depth: 160, height: 2250 },
+    elevationMm: 0,
+    color: '#dfd5c5',
+    material: 'fabric',
+    shortIcon: '🎭',
+  },
+  {
+    category: 'blind_venetian',
+    name: '우드 · 콤비 블라인드',
+    group: '커튼·블라인드',
+    dimensionsMm: { width: 1600, depth: 60, height: 1400 },
+    elevationMm: 850,
+    color: '#cfa676',
+    material: 'wood',
+    shortIcon: '🪜',
   },
 ];
 

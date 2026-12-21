@@ -5,8 +5,20 @@ import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { LayoutSlotKey } from '../types/floorplan';
 
 const GROUPS: Array<
-  '거실·침실' | '주방·다이닝' | '조명 디자인' | '화장실·욕실' | '수납·서재·기타'
-> = ['거실·침실', '주방·다이닝', '조명 디자인', '화장실·욕실', '수납·서재·기타'];
+  | '거실·침실'
+  | '주방·다이닝'
+  | '커튼·블라인드'
+  | '조명 디자인'
+  | '화장실·욕실'
+  | '수납·서재·기타'
+> = [
+  '거실·침실',
+  '주방·다이닝',
+  '커튼·블라인드',
+  '조명 디자인',
+  '화장실·욕실',
+  '수납·서재·기타',
+];
 
 const SLOTS: LayoutSlotKey[] = ['A', 'B', 'C'];
 
