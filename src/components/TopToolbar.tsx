@@ -11,6 +11,7 @@ import {
   Download,
   FolderOpen,
   Undo2,
+  Redo2,
   Sparkles,
   Trash2,
   Magnet,
@@ -41,6 +42,7 @@ export const TopToolbar: React.FC = () => {
     activeTool,
     orthoSnap,
     history,
+    future,
     ai,
     setActiveTool,
     toggleOrthoSnap,
@@ -53,6 +55,7 @@ export const TopToolbar: React.FC = () => {
     resetEmptyProject,
     triggerViewReset,
     undo,
+    redo,
   } = useFloorPlanStore();
 
   const aiImageInputRef = useRef<HTMLInputElement>(null);
@@ -231,10 +234,21 @@ export const TopToolbar: React.FC = () => {
           type="button"
           onClick={undo}
           disabled={history.length === 0}
-          title="방금 작업 되돌리기"
-          className="p-1.5 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed"
+          title="되돌리기 (Ctrl+Z)"
+          className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-slate-800 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
         >
-          <Undo2 className="w-4 h-4" />
+          <Undo2 className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">되돌리기</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={redo}
+          disabled={future.length === 0}
+          title="다시 실행 (Ctrl+Y)"
+          className="p-1.5 rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+        >
+          <Redo2 className="w-3.5 h-3.5" />
         </button>
 
         <button

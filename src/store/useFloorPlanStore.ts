@@ -54,6 +54,7 @@ interface FloorPlanStore {
   selection: SelectionTarget;
   underlay: UnderlayState;
   history: FloorPlanProject[];
+  future: FloorPlanProject[];
   ai: AiAnalysisState;
 
   // 2단계: 조명 · 천장 · 카메라 투어 상태
@@ -117,6 +118,7 @@ interface FloorPlanStore {
   loadSampleProject: () => void;
   resetEmptyProject: () => void;
   undo: () => void;
+  redo: () => void;
 
   // 밑그림 및 축척 보정
   setUnderlayImage: (dataUrl: string, naturalWidth: number, naturalHeight: number) => void;
@@ -199,6 +201,7 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   selection: null,
   underlay: { ...SAMPLE_UNDERLAY_CONFIG },
   history: [],
+  future: [],
   lightingPreset: 'neutral',
   lightingIntensity: 1.0,
   nightMoodMode: false,
@@ -612,10 +615,32 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   undo: () =>
     set((s) => {
       if (s.history.length === 0) return s;
-      const previous = s.history[s.history.length - 1];
+      const curStr = JSON.stringify(s.project);
+      let idx = s.history.length - 1;
+      // 클릭만 해서 쌓인 동일 스냅샷은 자동으로 건너뛰고 실제 변경 전 상태로 이동!
+      while (idx >= 0 && JSON.stringify(s.history[idx]) === curStr) {
+        idx -= 1;
+      }
+      if (idx < 0) {
+        return { history: [] };
+      }
+      const previous = s.history[idx];
       return {
-        project: previous,
-        history: s.history.slice(0, -1),
+        project: cloneProject(previous),
+        history: s.history.slice(0, idx),
+        future: [...s.future.slice(-49), cloneProject(s.project)],
+        selection: null,
+      };
+    }),
+
+  redo: () =>
+    set((s) => {
+      if (s.future.length === 0) return s;
+      const next = s.future[s.future.length - 1];
+      return {
+        project: cloneProject(next),
+        history: [...s.history.slice(-49), cloneProject(s.project)],
+        future: s.future.slice(0, -1),
         selection: null,
       };
     }),
@@ -784,9 +809,16 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   },
 
   pushHistorySnapshot: () =>
-    set((s) => ({
-      history: [...s.history.slice(-19), cloneProject(s.project)],
-    })),
+    set((s) => {
+      const last = s.history[s.history.length - 1];
+      if (last && JSON.stringify(last) === JSON.stringify(s.project)) {
+        return s;
+      }
+      return {
+        history: [...s.history.slice(-49), cloneProject(s.project)],
+        future: [],
+      };
+    }),
 
   updateOpening: (wallId, openingId, patch) =>
     set((s) => ({

@@ -9,8 +9,28 @@ import { RenderStudioModal } from './components/RenderStudioModal';
 import { useFloorPlanStore } from './store/useFloorPlanStore';
 
 export const App: React.FC = () => {
-  const { ai, viewResetTick, checkAiServerHealth, analyzeFloorPlanImage } = useFloorPlanStore();
+  const { ai, viewResetTick, checkAiServerHealth, analyzeFloorPlanImage, undo, redo } =
+    useFloorPlanStore();
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+
+  // 전역 Ctrl+Z (되돌리기) / Ctrl+Y, Ctrl+Shift+Z (다시 실행) 단축키
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo]);
 
   // 2D / 3D 화면 분할 비율 (기본 50%, 15% ~ 85% 조절 가능)
   const [splitPercent, setSplitPercent] = useState(50);
