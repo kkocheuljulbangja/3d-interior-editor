@@ -54,6 +54,7 @@ export const InspectorPanel: React.FC = () => {
     setSelection,
     updateWall,
     updateWallLength,
+    rescaleEntireProjectByWall,
     deleteWall,
     addOpening,
     updateOpening,
@@ -1027,6 +1028,28 @@ export const InspectorPanel: React.FC = () => {
                 {selectedWall.end.y})
               </span>
             </div>
+
+            {/* ★ 이 벽의 실제 길이를 기준으로 집 전체 축척 1:1 원클릭 보정 */}
+            <button
+              type="button"
+              onClick={() => {
+                const cur = wallLengthMm(selectedWall);
+                const input = prompt(
+                  `이 벽의 실제 길이(mm)를 입력하면 집 전체 도면 비율이 1:1로 자동 보정돼!\n(현재: ${cur}mm)`,
+                  String(cur)
+                );
+                if (!input) return;
+                const val = Number(input.replace(/[^0-9.]/g, ''));
+                if (!Number.isFinite(val) || val < 300) {
+                  alert('300mm 이상의 숫자를 입력해 줘.');
+                  return;
+                }
+                rescaleEntireProjectByWall(selectedWall.id, val);
+              }}
+              className="w-full py-1.5 rounded-md bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-[11px] font-semibold text-amber-200 transition"
+            >
+              📏 이 벽 기준으로 전체 도면 치수 맞추기
+            </button>
 
             {/* 이 벽 위의 개구부(문/창문) 목록 */}
             <div className="pt-2 border-t border-slate-800 space-y-2">

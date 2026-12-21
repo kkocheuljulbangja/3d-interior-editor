@@ -131,6 +131,7 @@ interface FloorPlanStore {
   addWall: (start: Point2D, end: Point2D, thicknessMm?: number) => string;
   updateWall: (wallId: string, patch: Partial<Omit<Wall, 'id' | 'openings'>>) => void;
   updateWallLength: (wallId: string, newLengthMm: number) => void;
+  rescaleEntireProjectByWall: (wallId: string, targetLengthMm: number) => void;
   deleteWall: (wallId: string) => void;
 
   // 개구부(문/창문) CRUD
@@ -750,7 +751,8 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
 
   updateWallLength: (wallId, newLengthMm) =>
     set((s) => ({
-      history: [...s.history.slice(-19), cloneProject(s.project)],
+      history: [...s.history.slice(-49), cloneProject(s.project)],
+      future: [],
       project: {
         ...s.project,
         walls: s.project.walls.map((w) =>
@@ -758,6 +760,63 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         ),
       },
     })),
+
+  rescaleEntireProjectByWall: (wallId, targetLengthMm) =>
+    set((s) => {
+      const targetWall = s.project.walls.find((w) => w.id === wallId);
+      if (!targetWall || targetLengthMm < 300) return s;
+      const curLen = Math.hypot(
+        targetWall.end.x - targetWall.start.x,
+        targetWall.end.y - targetWall.start.y
+      );
+      if (curLen < 50) return s;
+      const factor = targetLengthMm / curLen;
+      const scalePt = (p: Point2D) => ({
+        x: Math.round(p.x * factor),
+        y: Math.round(p.y * factor),
+      });
+      return {
+        history: [...s.history.slice(-49), cloneProject(s.project)],
+        future: [],
+        underlay: {
+          ...s.underlay,
+          offsetXMm: Math.round(s.underlay.offsetXMm * factor),
+          offsetYMm: Math.round(s.underlay.offsetYMm * factor),
+          pixelsPerMm: s.underlay.pixelsPerMm / factor,
+        },
+        project: {
+          ...s.project,
+          meta: {
+            ...s.project.meta,
+            scalePixelPerMm: s.project.meta.scalePixelPerMm
+              ? Number((s.project.meta.scalePixelPerMm / factor).toFixed(6))
+              : null,
+          },
+          walls: s.project.walls.map((w) => ({
+            ...w,
+            start: scalePt(w.start),
+            end: scalePt(w.end),
+            openings: w.openings.map((op) => ({
+              ...op,
+              offsetMm: Math.round(op.offsetMm * factor),
+              widthMm: Math.max(400, Math.round(op.widthMm * factor)),
+            })),
+          })),
+          rooms: s.project.rooms.map((r) => ({
+            ...r,
+            polygon: r.polygon.map(scalePt),
+          })),
+          furniture: s.project.furniture.map((f) => ({
+            ...f,
+            position: {
+              x: Math.round(f.position.x * factor),
+              y: Math.round(f.position.y * factor),
+              z: f.position.z,
+            },
+          })),
+        },
+      };
+    }),
 
   deleteWall: (wallId) =>
     set((s) => ({

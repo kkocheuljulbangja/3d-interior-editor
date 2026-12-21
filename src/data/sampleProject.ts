@@ -38,16 +38,33 @@ export const SAMPLE_PROJECT: FloorPlanProject = {
   },
   walls: [
     // ===== 1. 외곽 외벽 (시계방향) =====
-    // 좌측 외벽: 안방 발코니 ~ 안방 ~ 안방 확장
+    // 좌측 외벽: 안방 발코니(1600) / 안방(4330) / 안방 확장(2800) 방별 분할
     {
-      id: 'w_ext_left',
+      id: 'w_ext_mbal_left',
       start: { x: 0, y: 450 },
-      end: { x: 0, y: 9180 },
+      end: { x: 0, y: 2050 },
       thicknessMm: 200,
       materialId: 'warm-white',
       openings: [
-        { id: 'op_mbal_l', type: 'window', offsetMm: 800, widthMm: 1100, heightMm: 1200, sillHeightMm: 900 },
-        { id: 'op_mext_l', type: 'window', offsetMm: 7300, widthMm: 1600, heightMm: 1300, sillHeightMm: 850 },
+        { id: 'op_mbal_l', type: 'window', offsetMm: 800, widthMm: 1000, heightMm: 1200, sillHeightMm: 900 },
+      ],
+    },
+    {
+      id: 'w_ext_master_left',
+      start: { x: 0, y: 2050 },
+      end: { x: 0, y: 6380 },
+      thicknessMm: 200,
+      materialId: 'beige',
+      openings: [],
+    },
+    {
+      id: 'w_ext_mext_left',
+      start: { x: 0, y: 6380 },
+      end: { x: 0, y: 9180 },
+      thicknessMm: 200,
+      materialId: 'beige',
+      openings: [
+        { id: 'op_mext_l', type: 'window', offsetMm: 1400, widthMm: 1600, heightMm: 1300, sillHeightMm: 850 },
       ],
     },
     // 안방 발코니 상단 외벽
@@ -86,17 +103,34 @@ export const SAMPLE_PROJECT: FloorPlanProject = {
       materialId: 'light-gray',
       openings: [],
     },
-    // 주방 발코니 ~ 다용도실 ~ 현관 상단 외벽
+    // 주방 발코니(3100) / 다용도실(2450) / 현관(2550) 상단 외벽 방별 분할
     {
-      id: 'w_ext_top_north',
+      id: 'w_ext_kbal_top',
       start: { x: 5400, y: 450 },
-      end: { x: 13500, y: 450 },
+      end: { x: 8500, y: 450 },
       thicknessMm: 200,
       materialId: 'warm-white',
       openings: [
         { id: 'op_kbal_win', type: 'window', offsetMm: 1550, widthMm: 2000, heightMm: 1200, sillHeightMm: 900 },
-        { id: 'op_util_win', type: 'window', offsetMm: 4300, widthMm: 1200, heightMm: 1000, sillHeightMm: 1100 },
       ],
+    },
+    {
+      id: 'w_ext_util_top',
+      start: { x: 8500, y: 450 },
+      end: { x: 10950, y: 450 },
+      thicknessMm: 200,
+      materialId: 'warm-white',
+      openings: [
+        { id: 'op_util_win', type: 'window', offsetMm: 1200, widthMm: 1200, heightMm: 1000, sillHeightMm: 1100 },
+      ],
+    },
+    {
+      id: 'w_ext_ent_top',
+      start: { x: 10950, y: 450 },
+      end: { x: 13500, y: 450 },
+      thicknessMm: 200,
+      materialId: 'light-gray',
+      openings: [],
     },
     // 현관 우측 외벽 (현관 출입문)
     {
@@ -165,17 +199,35 @@ export const SAMPLE_PROJECT: FloorPlanProject = {
       materialId: 'warm-white',
       openings: [],
     },
-    // 방4 · 거실 · 방2 하단(남향 전면) 외벽
+    // 방4(2400) · 거실(4800) · 방2(2700) 하단(남향 전면) 외벽 방별 분할!
     {
-      id: 'w_ext_bot_south',
+      id: 'w_ext_r4_bot',
       start: { x: 3000, y: 11850 },
+      end: { x: 5400, y: 11850 },
+      thicknessMm: 200,
+      materialId: 'warm-white',
+      openings: [
+        { id: 'op_r4_win', type: 'window', style: 'standard_window', offsetMm: 1200, widthMm: 1600, heightMm: 1600, sillHeightMm: 550 },
+      ],
+    },
+    {
+      id: 'w_ext_liv_bot',
+      start: { x: 5400, y: 11850 },
+      end: { x: 10200, y: 11850 },
+      thicknessMm: 200,
+      materialId: 'warm-white',
+      openings: [
+        { id: 'op_liv_win', type: 'window', style: 'full_window', offsetMm: 2400, widthMm: 3800, heightMm: 2100, sillHeightMm: 100 },
+      ],
+    },
+    {
+      id: 'w_ext_r2_bot',
+      start: { x: 10200, y: 11850 },
       end: { x: 12900, y: 11850 },
       thicknessMm: 200,
       materialId: 'warm-white',
       openings: [
-        { id: 'op_r4_win', type: 'window', offsetMm: 1200, widthMm: 1600, heightMm: 1600, sillHeightMm: 550 },
-        { id: 'op_liv_win', type: 'window', offsetMm: 4800, widthMm: 3800, heightMm: 2100, sillHeightMm: 100 },
-        { id: 'op_r2_win', type: 'window', offsetMm: 8550, widthMm: 1800, heightMm: 1600, sillHeightMm: 550 },
+        { id: 'op_r2_win', type: 'window', style: 'standard_window', offsetMm: 1350, widthMm: 1800, heightMm: 1600, sillHeightMm: 550 },
       ],
     },
     // 방4 좌측 하단 외벽 (안방확장 하단까지 연결)
@@ -339,16 +391,25 @@ export const SAMPLE_PROJECT: FloorPlanProject = {
         { id: 'op_r3_door', type: 'door', offsetMm: 850, widthMm: 900, heightMm: 2100, sillHeightMm: 0, swingDirection: 'in-left' },
       ],
     },
-    // 주방 발코니 & 다용도실 하단 벽 (주방 상단 경계)
+    // 주방 발코니(3100) & 다용도실(2450) 하단 벽 방별 분할
     {
       id: 'w_int_kbal_bot',
       start: { x: 5400, y: 2050 },
-      end: { x: 10950, y: 2050 },
+      end: { x: 8500, y: 2050 },
       thicknessMm: 150,
       materialId: 'warm-white',
       openings: [
         { id: 'op_kbal_slide', type: 'sliding_door', offsetMm: 1550, widthMm: 1800, heightMm: 2100, sillHeightMm: 0 },
-        { id: 'op_util_door', type: 'door', offsetMm: 4300, widthMm: 800, heightMm: 2050, sillHeightMm: 0 },
+      ],
+    },
+    {
+      id: 'w_int_util_bot',
+      start: { x: 8500, y: 2050 },
+      end: { x: 10950, y: 2050 },
+      thicknessMm: 150,
+      materialId: 'warm-white',
+      openings: [
+        { id: 'op_util_door', type: 'door', offsetMm: 1200, widthMm: 800, heightMm: 2050, sillHeightMm: 0 },
       ],
     },
     // 주방 발코니 / 다용도실 사이 벽

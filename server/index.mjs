@@ -283,6 +283,81 @@ function convertNormalizedToProject(parsed, imageWidth, imageHeight, fallbackCei
     w.end = snapPt(w.end);
   }
 
+  // 4-B. T자 교차점 자동 벽 분할: 긴 외벽이 여러 방에 걸쳐 하나로 합쳐지지 않도록 방 경계마다 분할
+  const allEndpoints = [];
+  for (const w of walls) {
+    allEndpoints.push(w.start, w.end);
+  }
+  const splitWalls = [];
+  for (const w of walls) {
+    const dx = w.end.x - w.start.x;
+    const dy = w.end.y - w.start.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 600) {
+      splitWalls.push(w);
+      continue;
+    }
+    const ux = dx / len;
+    const uy = dy / len;
+    const cuts = [];
+    for (const pt of allEndpoints) {
+      const t = (pt.x - w.start.x) * ux + (pt.y - w.start.y) * uy;
+      if (t <= 220 || t >= len - 220) continue;
+      const px = w.start.x + ux * t;
+      const py = w.start.y + uy * t;
+      if (Math.hypot(pt.x - px, pt.y - py) <= 120) {
+        if (!cuts.some((c) => Math.abs(c - t) < 200)) {
+          cuts.push(Math.round(t));
+        }
+      }
+    }
+    if (cuts.length === 0) {
+      splitWalls.push(w);
+      continue;
+    }
+    cuts.sort((a, b) => a - b);
+    const stops = [0, ...cuts, Math.round(len)];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const sOff = stops[i];
+      const eOff = stops[i + 1];
+      const segLen = eOff - sOff;
+      if (segLen < 180) continue;
+      const segStart = {
+        x: Math.round(w.start.x + ux * sOff),
+        y: Math.round(w.start.y + uy * sOff),
+      };
+      const segEnd = {
+        x: Math.round(w.start.x + ux * eOff),
+        y: Math.round(w.start.y + uy * eOff),
+      };
+      const segOpenings = (w.openings || [])
+        .filter((op) => op.offsetMm >= sOff && op.offsetMm <= eOff)
+        .map((op) => {
+          const localOff = Math.round(op.offsetMm - sOff);
+          const safeW = Math.min(op.widthMm, segLen - 100);
+          return {
+            ...op,
+            widthMm: Math.max(400, safeW),
+            offsetMm: Math.max(
+              safeW / 2 + 40,
+              Math.min(segLen - safeW / 2 - 40, localOff)
+            ),
+          };
+        })
+        .filter(() => segLen >= 550);
+
+      splitWalls.push({
+        ...w,
+        id: `${w.id}_s${i + 1}`,
+        start: segStart,
+        end: segEnd,
+        openings: segOpenings,
+      });
+    }
+  }
+  walls.length = 0;
+  walls.push(...splitWalls);
+
   // 5. 방 다각형 변환
   const rooms = rawRooms
     .filter((r) => Array.isArray(r?.polygon) && r.polygon.length >= 3)
