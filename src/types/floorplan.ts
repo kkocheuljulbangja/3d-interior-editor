@@ -99,7 +99,8 @@ export type FurnitureCategory =
   | 'wall_sconce'
   | 'curtain_sheer'
   | 'curtain_blackout'
-  | 'blind_venetian';
+  | 'blind_venetian'
+  | 'full_mirror';
 
 export interface FurnitureItem {
   id: string;

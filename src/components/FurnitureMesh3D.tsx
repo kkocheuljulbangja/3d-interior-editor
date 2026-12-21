@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { FurnitureItem } from '../types/floorplan';
+import { RealMirrorPlane } from './RealMirrorPlane';
 
 const MM_TO_M = 0.001;
 
@@ -406,11 +407,16 @@ export const FurnitureMesh3D: React.FC<{
               <boxGeometry args={[0.05, h * 0.48, d * 0.85]} />
               <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
-            {/* 거울 */}
-            <mesh position={[0, h * 0.8, -d / 2 + 0.04]}>
-              <boxGeometry args={[w * 0.6, h * 0.42, 0.03]} />
-              <meshStandardMaterial color="#bae6fd" metalness={0.7} roughness={0.15} />
+            {/* 화장대 실시간 반사 거울 */}
+            <mesh position={[0, h * 0.8, -d / 2 + 0.03]}>
+              <boxGeometry args={[w * 0.66, h * 0.46, 0.03]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
+            <RealMirrorPlane
+              width={w * 0.6}
+              height={h * 0.41}
+              position={[0, h * 0.8, -d / 2 + 0.05]}
+            />
           </group>
         );
 
@@ -536,11 +542,29 @@ export const FurnitureMesh3D: React.FC<{
               <boxGeometry args={[w, h, d * 0.84]} />
               <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
-            {/* 전면 거울 유리 */}
-            <mesh position={[0, h / 2, d * 0.44]}>
-              <boxGeometry args={[w * 0.96, h * 0.94, 0.02]} />
-              <meshStandardMaterial color="#e0f2fe" metalness={0.85} roughness={0.1} />
+            {/* 전면 실시간 반사 거울 */}
+            <RealMirrorPlane
+              width={w * 0.94}
+              height={h * 0.92}
+              position={[0, h / 2, d * 0.36]}
+            />
+          </group>
+        );
+
+      case 'full_mirror':
+        return (
+          <group>
+            {/* 전신 거울 프레임 본체 */}
+            <mesh position={[0, h / 2, -d * 0.1]}>
+              <boxGeometry args={[w, h, Math.max(0.035, d * 0.7)]} />
+              <meshStandardMaterial color={mainColor} {...matProps} />
             </mesh>
+            {/* 전면 대형 실시간 반사 거울 */}
+            <RealMirrorPlane
+              width={Math.max(0.1, w - 0.07)}
+              height={Math.max(0.2, h - 0.07)}
+              position={[0, h / 2, Math.max(0.022, d * 0.3)]}
+            />
           </group>
         );
 

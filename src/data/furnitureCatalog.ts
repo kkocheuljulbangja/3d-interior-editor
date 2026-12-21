@@ -291,12 +291,22 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
   },
   {
     category: 'vanity',
-    name: '화장대',
+    name: '화장대 (실시간 거울)',
     group: '수납·서재·기타',
     dimensionsMm: { width: 1000, depth: 450, height: 1350 },
     color: '#f2ece4',
     material: 'white',
     shortIcon: '🪞',
+  },
+  {
+    category: 'full_mirror',
+    name: '전신 거울 (실시간 반사)',
+    group: '거실·침실',
+    dimensionsMm: { width: 700, depth: 60, height: 1850 },
+    elevationMm: 0,
+    color: '#d4b48c',
+    material: 'wood',
+    shortIcon: '✨',
   },
   {
     category: 'washer_tower',
