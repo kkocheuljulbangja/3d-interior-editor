@@ -10,17 +10,20 @@
   - **AI 실사 렌더링 (4단계~)**: 실제 조명, 그림자, 사진급 마감재 질감 표현을 전담.
 - **공간 모델링 원칙**:
   - 모든 벽은 단순 직사각형이 아니라 **시작점과 끝점 좌표로 연결하는 폴리곤(다각형) 방식**으로 설계해 돌출 기둥과 사선 외벽까지 예외 없이 표현.
-  - **단위 규칙**: 내부 3D 좌표는 `1 unit = 1m`로 통일, 사용자 화면의 모든 치수 입력 및 거리 표기는 건축 표준 **`mm`** 단위 사용.
+  - **좌표·단위 규칙**:
+    - 2D 평면 좌표 `(x, y)`는 3D 공간의 `(x, z)` 평면에 대응하며, `position.z`(mm)는 3D 높이(`y`)에 대응.
+    - 내부 3D 좌표는 `1 unit = 1m`로 통일, 사용자 화면의 모든 치수 입력 및 거리 표기는 건축 표준 **`mm`** 단위 사용.
+    - 개구부 `offsetMm`은 벽 시작점(`start`)으로부터 **개구부 중심**까지의 거리(`mm`)로 통일.
   - **기본 천장고**: `2300mm`.
 
 ## 2. 테스트 기준 도면 치수 (참고용)
 
 - 기본 천장 높이: `2300mm`
 - 거실: `4800 x 5470mm`
-- 방4(서재): `2400 x 5200mm`
+- 방4(서재): 도면 표기 `2400 x 5200mm` (샘플 프로젝트 `sampleProject.ts`에서는 거실 남쪽 외벽 라인과 일치시키기 위해 `2400 x 5470mm` 폴리곤 적용)
 - 방3(우측 끝방): `3300 x 4300mm` (우측 외벽 사선 구조 포함)
 - 안방 확장: `3000 x 2800mm`
-- 가려지거나 해상도가 낮은 구역(안방, 방2, 주방, 복도, 문·창문 세부 치수)은 **도면 트레이싱 축척 보정** 및 **실측값 직접 덮어쓰기 UI**로 보정.
+- 긴 외벽은 방 경계(T자 교차점)마다 분할해 각 방별 실제 벽 길이를 표시하며, 선택 벽 기준 **전체 도면 1:1 축척 자동 보정** 지원.
 
 ## 3. 기술 스택
 
@@ -41,13 +44,15 @@ export type OpeningType = 'door' | 'window' | 'sliding_door';
 export interface Opening {
   id: string;
   type: OpeningType;
-  /** 벽 시작점(start)으로부터 개구부 중심 또는 시작 위치까지의 거리 (mm) */
+  /** 세부 스타일 (일반 여닫이·문틀만·현관문·슬라이딩·포켓 / 이중창·통창·환기창·분합창) */
+  style?: OpeningStyle;
+  /** 벽 시작점(start)으로부터 개구부 중심까지의 거리 (mm) */
   offsetMm: number;
   widthMm: number;
   heightMm: number;
   /** 창틀 하단 높이 (문은 0, 일반 창문 예: 900mm) */
   sillHeightMm: number;
-  /** 방문 열림 방향 및 반경 표시용 (선택) */
+  /** 방문 열림 방향 및 90° 간섭 반경 판정용 (선택) */
   swingDirection?: 'in-left' | 'in-right' | 'out-left' | 'out-right';
 }
 
@@ -58,8 +63,11 @@ export interface Wall {
   end: { x: number; y: number };
   /** 벽 두께 (기본 150mm) */
   thicknessMm: number;
-  /** 벽지 재질 ID (예: 'warm-white', 'light-gray', 'beige', 'point-sage') */
+  /** 벽지 재질 ID (6종: warm-white, light-gray, beige, point-sage, point-navy, point-terracotta) */
   materialId: string;
+  /** 앞면(+Z) / 뒷면(-Z) 개별 벽지 ID (미지정 시 materialId 사용) */
+  materialIdFront?: string;
+  materialIdBack?: string;
   openings: Opening[];
 }
 
@@ -68,36 +76,22 @@ export interface Room {
   name: string;
   /** 다각형 꼭짓점 좌표 목록 (mm 단위) */
   polygon: Array<{ x: number; y: number }>;
-  /** 바닥재 ID (예: 'beige-porcelain', 'natural-wood', 'walnut-wood', 'herringbone') */
+  /** 바닥재 ID (10종: beige-porcelain, natural-wood, walnut-wood, herringbone, light-marble, gray-tile, black-porcelain, terrazzo-tile, wood-tile, hexa-tile) */
   floorMaterialId: string;
 }
 
-export type FurnitureCategory =
-  | 'bed'
-  | 'sofa_straight'
-  | 'sofa_l'
-  | 'recliner'
-  | 'tv_stand'
-  | 'dining_table'
-  | 'kitchen_island'
-  | 'refrigerator'
-  | 'wardrobe'
-  | 'dresser'
-  | 'desk_set'
-  | 'bookshelf'
-  | 'vanity'
-  | 'washer_tower'
-  | 'partition';
-
+/** 6개 그룹 46종 파라메트릭 가구·욕실·주방·조명·커튼/블라인드·거울 카테고리 (src/data/furnitureCatalog.ts 참조) */
 export interface FurnitureItem {
   id: string;
   category: FurnitureCategory;
   name: string;
-  position: { x: number; y: number; z: number }; // mm
+  position: { x: number; y: number; z: number }; // mm (z: 바닥에서 띄운 높이)
   rotationDeg: number;
+  flippedX?: boolean;
   dimensionsMm: { width: number; depth: number; height: number };
   color: string;
   material: 'wood' | 'fabric' | 'leather' | 'white' | 'metal';
+  lightIntensity?: number; // 조명 기구 개별 밝기 배율
 }
 
 export interface FloorPlanProject {
@@ -115,17 +109,24 @@ export interface FloorPlanProject {
 }
 ```
 
-## 5. 구현 로드맵 (자동화 최우선 재정렬)
+## 5. 구현 현황 (1~4단계 완료 및 실서비스 배포)
 
-1. **1단계 (완료): 프로젝트 세팅 및 2D/3D 기본 엔진 + 실제 아파트 1:1 변환**
-   - React + Vite + TypeScript + Tailwind + Three.js + Zustand 기반 2D/3D 실시간 연동.
-   - 실제 개구부(창문 유리·프레임, 문틀) 뚫린 3D 모델하우스 및 사선 외벽 지원.
-2. **1.5단계 (현재 최우선): 도면 이미지 원클릭 AI 자동 3D 변환 & 치수 질문 자동화**
-   - 사용자가 평면도 이미지를 올리거나 끌어다 놓으면 Node.js Express 백엔드가 Gemini 멀티모달 구조화 출력으로 벽·방·사선 외벽·문·창문을 자동 분석해 표준 JSON과 3D 입체화면을 즉시 생성.
-   - 해상도가 낮거나 가구에 가려진 치수는 AI가 비율로 먼저 추정해 3D를 세우고, 사용자에게 쉬운 한글 질문 목록을 제시해 실제 치수 입력 시 즉시 반영.
-3. **2단계: 벽지·바닥재·조명 시뮬레이터 및 눈높이(1600mm) 방별 3D 투어**
-4. **3단계: 코드형 가구 라이브러리 15종 및 동선·간섭 검증 (안 A/B/C 비교)**
-5. **4단계: AI 실사 재렌더링 및 전후 비교 스플릿 슬라이더·웹 배포**
+1. **1단계 (완료): 2D/3D 기본 엔진 및 실제 아파트 1:1 변환**
+   - React + Vite + TypeScript + Tailwind + Three.js + Zustand 기반 2D/3D 가변 분할 편집기(태블릿 터치/펜슬 지원).
+   - 문 5종·창문 4종 드래그 배치 및 3핸들 조절, 벽 그리기/삭제/방 경계 T자 분할, 선택 벽 기준 전체 도면 1:1 치수 보정, 50단계 Undo/Redo(`Ctrl+Z`/`Ctrl+Y`).
+2. **1.5단계 (완료): 도면 이미지 원클릭 AI 자동 3D 변환**
+   - Node.js Express 백엔드(`server/index.mjs`) + `gemini-3.1-pro-preview(thinking=HIGH)` 정규화 좌표(0~1000) 기반 정밀 mm 환산, 130mm 끝점 자석 스냅, T자 교차점 벽 자동 분할, 추정 치수 한글 질문 보정.
+   - `ACCESS_PIN` 보호, 한국 시간(KST) 자정 초기화 일일 횟수 제한, `400/404/429/503` 예비 모델 자동 폴백.
+3. **2단계 (완료): 벽지·바닥재·조명 시뮬레이터 및 전문가 카메라/뷰포트**
+   - 벽 앞·뒷면 개별 벽지 6종, Canvas 프로시저럴 바닥재 10종(마루·포세린·테라조·육각 타일 등), 천장 토글(`BackSide`).
+   - 풀프레임 렌즈 초점거리(12/16/24/35/50mm), 시선·타겟 높이 듀얼 드래그 슬라이더, 2D 카메라/타겟 양방향 연동, `WASD`/방향키 이동, **3D 16:9 구도 틀(세이프 프레임)**.
+   - 다운라이트·T5 간접조명·펜던트·벽부등 + 야간 무드 모드 + **스마트 광원 풀링(최대 8개 고정 풀)** 성능 최적화.
+4. **3단계 (완료): 파라메트릭 가구·욕실·커튼·거울 46종 & 정렬(Align) 도구**
+   - 6개 그룹 46종(주방 상부장 높이 제한, 좌우 반전, 실시간 광학 반사 거울 `RealMirrorPlane`, 커튼·블라인드), 2D/3D 직접 드래그·회전·크기 조절, 안 A/B/C 비교 슬롯.
+   - `Ctrl+C / Ctrl+V / Ctrl+D` 연속 복사·붙여넣기, 2D 자석 가이드선, 다중 선택(`Shift+클릭` / 같은 종류 전체 선택) + 8종 정렬·등간격 배치, 높이(Z)·열림 방향 반영 방문 간섭 경고.
+5. **4단계 (완료): AI 실사 재렌더링 스튜디오 & Render 웹 배포**
+   - `gemini-3.1-flash-image` 16:9 2단계 품질(테스트 저화질 512px / 최종 Full HD 2K), 눈높이/조감도 전용 프롬프트, 전후 비교 슬라이더, 전체화면 400% 확대/팬, 버전 갤러리.
+   - Render 라이브 배포 (`https://threed-interior-editor.onrender.com`).
 
 ## 6. 운영 규칙
 

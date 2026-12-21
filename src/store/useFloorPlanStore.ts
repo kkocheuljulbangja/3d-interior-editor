@@ -448,10 +448,16 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
 
   applyWallMaterialToAll: (materialId) =>
     set((s) => ({
-      history: [...s.history.slice(-19), cloneProject(s.project)],
+      history: [...s.history.slice(-49), cloneProject(s.project)],
+      future: [],
       project: {
         ...s.project,
-        walls: s.project.walls.map((w) => ({ ...w, materialId })),
+        walls: s.project.walls.map((w) => ({
+          ...w,
+          materialId,
+          materialIdFront: undefined,
+          materialIdBack: undefined,
+        })),
       },
     })),
 
