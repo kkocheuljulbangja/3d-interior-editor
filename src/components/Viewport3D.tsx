@@ -507,7 +507,13 @@ const RoomFloorAndCeiling3D: React.FC<{
 
 type MoveDir = 'forward' | 'backward' | 'left' | 'right';
 
-/** 부드러운 카메라 이동 + 창 폭 변화 시 시야각(FOV) 자동 보정 + WASD/방향키 평행 이동 */
+/** 35mm 풀프레임 센서(높이 24mm) 기준 초점거리(mm) -> 수직 시야각(vFOV, 도) 변환 */
+function focalLengthToVFov(focalLengthMm: number): number {
+  const safeF = Math.max(10, Math.min(85, focalLengthMm));
+  return (2 * Math.atan(24 / (2 * safeF)) * 180) / Math.PI;
+}
+
+/** 부드러운 카메라 이동 + 풀프레임 렌즈 FOV + 2D 카메라/타겟 양방향 동기화 + WASD 평행 이동 */
 const CameraRig: React.FC<{
   defaultCenter: [number, number, number];
   controlsEnabled: boolean;
@@ -517,23 +523,26 @@ const CameraRig: React.FC<{
   const { camera, size } = useThree();
   const cameraRequest = useFloorPlanStore((s) => s.cameraRequest);
   const cameraMode = useFloorPlanStore((s) => s.cameraMode);
+  const focalLengthMm = useFloorPlanStore((s) => s.focalLengthMm);
+  const syncLiveCameraPose = useFloorPlanStore((s) => s.syncLiveCameraPose);
   const forwardVecRef = useRef(new THREE.Vector3());
   const rightVecRef = useRef(new THREE.Vector3());
   const moveDeltaRef = useRef(new THREE.Vector3());
   const upVecRef = useRef(new THREE.Vector3(0, 1, 0));
+  const lastSyncRef = useRef(0);
 
-  // 3D 창이 좁아질 때 모델이 좌우로 잘리지 않고 자연스럽게 작아지고, 넓어지면 커지도록 FOV 자동 보정
+  // 선택된 풀프레임 렌즈 초점거리(12mm~50mm) + 창 비율에 따라 실제 광각/표준 FOV 적용
   useEffect(() => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const baseVFov = focalLengthToVFov(focalLengthMm);
     const aspect = size.width / Math.max(1, size.height);
-    const baseFov = 45;
-    const nextFov =
-      aspect < 1.15
-        ? Math.min(78, baseFov / Math.max(0.55, aspect / 1.15))
-        : Math.max(36, baseFov / Math.min(1.22, aspect / 1.15));
-    camera.fov = nextFov;
+    const adjustedFov =
+      aspect < 1.05
+        ? Math.min(110, baseVFov / Math.max(0.65, aspect / 1.05))
+        : baseVFov;
+    camera.fov = adjustedFov;
     camera.updateProjectionMatrix();
-  }, [camera, size.width, size.height]);
+  }, [camera, focalLengthMm, size.width, size.height]);
 
   const animRef = useRef<{
     active: boolean;
@@ -547,12 +556,42 @@ const CameraRig: React.FC<{
 
   useEffect(() => {
     if (!cameraRequest) return;
+    const nextPos = new THREE.Vector3(...cameraRequest.position);
+    const nextTarget = new THREE.Vector3(...cameraRequest.target);
+    if (cameraRequest.immediate && controlsRef.current) {
+      animRef.current.active = false;
+      camera.position.copy(nextPos);
+      controlsRef.current.target.copy(nextTarget);
+      controlsRef.current.update();
+      return;
+    }
     animRef.current = {
       active: true,
-      pos: new THREE.Vector3(...cameraRequest.position),
-      target: new THREE.Vector3(...cameraRequest.target),
+      pos: nextPos,
+      target: nextTarget,
     };
-  }, [cameraRequest]);
+  }, [cameraRequest, camera]);
+
+  const pushLivePose = () => {
+    if (!controlsRef.current) return;
+    const now = performance.now();
+    if (now - lastSyncRef.current < 80) return;
+    lastSyncRef.current = now;
+    const p = camera.position;
+    const t = controlsRef.current.target;
+    syncLiveCameraPose({
+      position: {
+        x: Math.round(p.x * 1000),
+        y: Math.round(p.z * 1000),
+        z: Math.round(p.y * 1000),
+      },
+      target: {
+        x: Math.round(t.x * 1000),
+        y: Math.round(t.z * 1000),
+        z: Math.round(t.y * 1000),
+      },
+    });
+  };
 
   useFrame((_, delta) => {
     if (!controlsRef.current) return;
@@ -582,6 +621,7 @@ const CameraRig: React.FC<{
         camera.position.add(move);
         controlsRef.current.target.add(move);
         controlsRef.current.update();
+        pushLivePose();
       }
       return;
     }
@@ -592,6 +632,7 @@ const CameraRig: React.FC<{
     camera.position.lerp(animRef.current.pos, t);
     controlsRef.current.target.lerp(animRef.current.target, t);
     controlsRef.current.update();
+    pushLivePose();
 
     if (
       camera.position.distanceTo(animRef.current.pos) < 0.04 &&
@@ -601,6 +642,8 @@ const CameraRig: React.FC<{
       controlsRef.current.target.copy(animRef.current.target);
       controlsRef.current.update();
       animRef.current.active = false;
+      lastSyncRef.current = 0;
+      pushLivePose();
     }
   });
 
@@ -610,12 +653,13 @@ const CameraRig: React.FC<{
       enabled={controlsEnabled}
       target={defaultCenter}
       makeDefault
-      maxPolarAngle={cameraMode === 'eye_level' ? Math.PI * 0.65 : Math.PI / 2 - 0.04}
-      minDistance={0.3}
+      maxPolarAngle={cameraMode === 'eye_level' ? Math.PI * 0.85 : Math.PI / 2 - 0.04}
+      minDistance={0.25}
       maxDistance={45}
       onStart={() => {
         animRef.current.active = false;
       }}
+      onChange={pushLivePose}
     />
   );
 };
@@ -630,6 +674,7 @@ export const Viewport3D: React.FC = () => {
     showCeiling,
     cameraMode,
     activeRoomCameraId,
+    focalLengthMm,
     setSelection,
     deleteWall,
     deleteOpening,
@@ -641,6 +686,7 @@ export const Viewport3D: React.FC = () => {
     focusOverviewCamera,
     focusRoomCamera,
     setCameraMode,
+    setFocalLengthMm,
     openRenderStudio,
   } = useFloorPlanStore();
 
@@ -771,12 +817,33 @@ export const Viewport3D: React.FC = () => {
 
   return (
     <div ref={canvasContainerRef} className="relative w-full h-full bg-slate-900">
-      {/* 상단 3D 상태 배지 & 시점 모드 전환 */}
+      {/* 상단 3D 상태 배지 & 렌즈 초점거리(12mm/16mm 광각 등) + 시점 모드 전환 */}
       <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
           <span className="px-2.5 py-1 rounded-md bg-slate-900/90 border border-slate-700 text-xs font-semibold text-slate-200 shadow">
-            3D 모델하우스 · 천장고 {project.meta.ceilingHeightMm}mm · {lightCfg.label}
+            3D · {lightCfg.label}
           </span>
+          {/* 풀프레임 렌즈 초점거리 원클릭 선택 */}
+          <div
+            className="flex items-center bg-slate-900/90 border border-slate-700 rounded-md p-0.5 gap-0.5"
+            title="카메라 렌즈 초점거리 선택 (12mm·16mm 초광각 ~ 50mm 표준)"
+          >
+            <span className="text-[10px] text-slate-400 px-1.5 font-semibold">렌즈</span>
+            {[12, 16, 24, 35, 50].map((mm) => (
+              <button
+                key={mm}
+                type="button"
+                onClick={() => setFocalLengthMm(mm)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition ${
+                  focalLengthMm === mm
+                    ? 'bg-sky-600 text-white shadow'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                {mm}mm
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 pointer-events-auto">

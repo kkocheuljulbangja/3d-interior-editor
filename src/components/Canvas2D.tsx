@@ -91,9 +91,13 @@ export const Canvas2D: React.FC = () => {
     selection,
     underlay,
     viewResetTick,
+    focalLengthMm,
+    showCameraIn2D,
+    liveCameraPose,
     setSelection,
     setSelectedDoorStyle,
     setSelectedWindowStyle,
+    setManualCameraPose,
     deleteSelected,
     deleteWall,
     deleteOpening,
@@ -128,6 +132,7 @@ export const Canvas2D: React.FC = () => {
   const [furnitureDrag, setFurnitureDrag] = useState<FurnitureDragState | null>(null);
   const [furnitureRotate, setFurnitureRotate] = useState<FurnitureRotateState | null>(null);
   const [furnitureResize, setFurnitureResize] = useState<FurnitureResizeState | null>(null);
+  const [cameraDragMode, setCameraDragMode] = useState<'camera' | 'target' | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -439,6 +444,18 @@ export const Canvas2D: React.FC = () => {
 
     const raw = screenToMm(e.clientX, e.clientY);
 
+    // 2D 평면도 위 카메라 / 타겟 핸들 드래그 중 -> 3D 뷰포트 즉시 실시간 반영!
+    if (cameraDragMode) {
+      const snappedX = Math.round(raw.x / 25) * 25;
+      const snappedY = Math.round(raw.y / 25) * 25;
+      if (cameraDragMode === 'camera') {
+        setManualCameraPose({ position: { x: snappedX, y: snappedY } }, true);
+      } else {
+        setManualCameraPose({ target: { x: snappedX, y: snappedY } }, true);
+      }
+      return;
+    }
+
     // 가구 4방향 크기 조절 핸들 드래그 중 (회전 각도 반영, 25mm 스냅)
     if (furnitureResize) {
       const target = project.furniture.find((f) => f.id === furnitureResize.id);
@@ -583,6 +600,10 @@ export const Canvas2D: React.FC = () => {
 
   const handleMouseUp = () => {
     setIsPanning(false);
+    if (cameraDragMode) {
+      setCameraDragMode(null);
+      return;
+    }
     if (furnitureResize) {
       setFurnitureResize(null);
       return;
@@ -1625,6 +1646,121 @@ export const Canvas2D: React.FC = () => {
                 })}
             </g>
           )}
+
+          {/* ★ 2D 평면도 위 실시간 카메라(📷) + 시야각 부채꼴 + 타겟(🎯) 드래그 컨트롤 */}
+          {showCameraIn2D && (() => {
+            const camX = liveCameraPose.position.x;
+            const camY = liveCameraPose.position.y;
+            const tgtX = liveCameraPose.target.x;
+            const tgtY = liveCameraPose.target.y;
+            const angle = Math.atan2(tgtY - camY, tgtX - camX);
+            // 35mm 풀프레임 가로 36mm 기준 수평 시야각(hFOV)
+            const halfHFov = Math.atan(36 / (2 * Math.max(10, focalLengthMm)));
+            const coneLen = Math.max(2200, Math.min(5500, Math.hypot(tgtX - camX, tgtY - camY)));
+            const leftX = camX + Math.cos(angle - halfHFov) * coneLen;
+            const leftY = camY + Math.sin(angle - halfHFov) * coneLen;
+            const rightX = camX + Math.cos(angle + halfHFov) * coneLen;
+            const rightY = camY + Math.sin(angle + halfHFov) * coneLen;
+
+            return (
+              <g>
+                {/* 시야각 부채꼴(FOV Cone) */}
+                <polygon
+                  points={`${camX},${camY} ${leftX},${leftY} ${rightX},${rightY}`}
+                  fill="rgba(56, 189, 248, 0.14)"
+                  stroke="rgba(56, 189, 248, 0.55)"
+                  strokeWidth={1.5 / scale}
+                  strokeDasharray={`${6 / scale} ${4 / scale}`}
+                  style={{ pointerEvents: 'none' }}
+                />
+
+                {/* 카메라 -> 타겟 시선 점선 */}
+                <line
+                  x1={camX}
+                  y1={camY}
+                  x2={tgtX}
+                  y2={tgtY}
+                  stroke="#fbbf24"
+                  strokeWidth={2 / scale}
+                  strokeDasharray={`${6 / scale} ${4 / scale}`}
+                  style={{ pointerEvents: 'none' }}
+                />
+
+                {/* 타겟(바라보는 지점) 드래그 핸들 */}
+                <g
+                  className="cursor-move"
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    setCameraDragMode('target');
+                  }}
+                >
+                  <circle
+                    cx={tgtX}
+                    cy={tgtY}
+                    r={11 / scale}
+                    fill="rgba(245, 158, 11, 0.28)"
+                    stroke="#fbbf24"
+                    strokeWidth={2.2 / scale}
+                  />
+                  <circle cx={tgtX} cy={tgtY} r={4 / scale} fill="#fbbf24" />
+                  <text
+                    x={tgtX}
+                    y={tgtY - 15 / scale}
+                    textAnchor="middle"
+                    fill="#fde68a"
+                    fontSize={10 / scale}
+                    fontWeight="700"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    타겟
+                  </text>
+                </g>
+
+                {/* 카메라 위치 드래그 핸들 */}
+                <g
+                  className="cursor-move"
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    setCameraDragMode('camera');
+                  }}
+                >
+                  <circle
+                    cx={camX}
+                    cy={camY}
+                    r={13 / scale}
+                    fill="#0284c7"
+                    stroke="#ffffff"
+                    strokeWidth={2.4 / scale}
+                  />
+                  <text
+                    x={camX}
+                    y={camY + 4 / scale}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize={11 / scale}
+                    fontWeight="800"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    📷
+                  </text>
+                  <text
+                    x={camX}
+                    y={camY + 24 / scale}
+                    textAnchor="middle"
+                    fill="#7dd3fc"
+                    fontSize={10 / scale}
+                    fontWeight="700"
+                    fontFamily="monospace"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {focalLengthMm}mm
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
 
           {/* ★ 문/창문 드래그 배치 실시간 미리보기 */}
           {dragPreview && (

@@ -28,6 +28,13 @@ export interface CameraRequest {
   mode: CameraMode;
   position: [number, number, number];
   target: [number, number, number];
+  /** true이면 애니메이션 없이 즉시 해당 위치로 스냅 (2D 카메라/타겟 드래그용) */
+  immediate?: boolean;
+}
+
+export interface LiveCameraPoseMm {
+  position: { x: number; y: number; z: number }; // x, y: 평면 mm, z: 바닥 높이 mm
+  target: { x: number; y: number; z: number };
 }
 import {
   EMPTY_PROJECT,
@@ -55,11 +62,27 @@ interface FloorPlanStore {
   cameraMode: CameraMode;
   activeRoomCameraId: string | null;
   cameraRequest: CameraRequest | null;
+  /** 풀프레임 기준 카메라 렌즈 초점거리 (12mm 초광각 ~ 50mm 표준, 기본 24mm) */
+  focalLengthMm: number;
+  /** 2D 평면도에 카메라/타겟/시야각 부채꼴 표시 여부 */
+  showCameraIn2D: boolean;
+  /** 현재 3D 뷰포트의 실시간 카메라 위치 & 타겟 위치 (mm) */
+  liveCameraPose: LiveCameraPoseMm;
 
   // 2단계 액션
   setLightingPreset: (preset: LightingPreset) => void;
   setLightingIntensity: (intensity: number) => void;
   toggleShowCeiling: () => void;
+  setFocalLengthMm: (mm: number) => void;
+  toggleShowCameraIn2D: () => void;
+  syncLiveCameraPose: (pose: LiveCameraPoseMm) => void;
+  setManualCameraPose: (
+    patch: {
+      position?: Partial<{ x: number; y: number; z: number }>;
+      target?: Partial<{ x: number; y: number; z: number }>;
+    },
+    immediate?: boolean
+  ) => void;
   applyWallMaterialToAll: (materialId: string) => void;
   applyFloorMaterialToAll: (floorMaterialId: string) => void;
   focusOverviewCamera: () => void;
@@ -175,6 +198,12 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   cameraMode: 'orbit',
   activeRoomCameraId: null,
   cameraRequest: null,
+  focalLengthMm: 24,
+  showCameraIn2D: true,
+  liveCameraPose: {
+    position: { x: 10500, y: 21000, z: 14000 },
+    target: { x: 8500, y: 6000, z: 0 },
+  },
   layoutSlots: { A: null, B: null, C: null },
   activeSlot: null,
   renderStudioOpen: false,
@@ -336,6 +365,35 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   setLightingIntensity: (intensity) =>
     set({ lightingIntensity: Math.max(0.4, Math.min(1.5, intensity)) }),
   toggleShowCeiling: () => set((s) => ({ showCeiling: !s.showCeiling })),
+  setFocalLengthMm: (mm) =>
+    set({ focalLengthMm: Math.max(10, Math.min(85, Math.round(mm) || 24)) }),
+  toggleShowCameraIn2D: () => set((s) => ({ showCameraIn2D: !s.showCameraIn2D })),
+  syncLiveCameraPose: (pose) => set({ liveCameraPose: pose }),
+  setManualCameraPose: (patch, immediate = true) => {
+    const cur = get().liveCameraPose;
+    const nextPos = {
+      x: Math.round(patch.position?.x ?? cur.position.x),
+      y: Math.round(patch.position?.y ?? cur.position.y),
+      z: Math.max(200, Math.min(25000, Math.round(patch.position?.z ?? cur.position.z))),
+    };
+    const nextTarget = {
+      x: Math.round(patch.target?.x ?? cur.target.x),
+      y: Math.round(patch.target?.y ?? cur.target.y),
+      z: Math.max(0, Math.min(10000, Math.round(patch.target?.z ?? cur.target.z))),
+    };
+    const nextMode: CameraMode = nextPos.z <= 2600 ? 'eye_level' : 'orbit';
+    set({
+      cameraMode: nextMode,
+      liveCameraPose: { position: nextPos, target: nextTarget },
+      cameraRequest: {
+        id: Date.now() + Math.random(),
+        mode: nextMode,
+        position: [nextPos.x * 0.001, nextPos.z * 0.001, nextPos.y * 0.001],
+        target: [nextTarget.x * 0.001, nextTarget.z * 0.001, nextTarget.y * 0.001],
+        immediate,
+      },
+    });
+  },
 
   applyWallMaterialToAll: (materialId) =>
     set((s) => ({

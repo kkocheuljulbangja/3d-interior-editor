@@ -14,6 +14,7 @@ import {
   FlipHorizontal2,
   Copy,
   AlertTriangle,
+  Camera,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { polygonAreaSqm, wallAngleDeg, wallLengthMm } from '../utils/geometry';
@@ -40,6 +41,9 @@ export const InspectorPanel: React.FC = () => {
     ai,
     lightingPreset,
     lightingIntensity,
+    focalLengthMm,
+    showCameraIn2D,
+    liveCameraPose,
     setSelection,
     updateWall,
     updateWallLength,
@@ -57,6 +61,9 @@ export const InspectorPanel: React.FC = () => {
     clearAiError,
     setLightingPreset,
     setLightingIntensity,
+    setFocalLengthMm,
+    toggleShowCameraIn2D,
+    setManualCameraPose,
     updateFurniture,
     rotateFurniture,
     toggleFlipFurniture,
@@ -207,6 +214,177 @@ export const InspectorPanel: React.FC = () => {
               )}
             </div>
           )}
+        </section>
+
+        {/* ★ 카메라 렌즈(12mm·16mm 광각~50mm) & 카메라/타겟 위치 정밀 설정 */}
+        <section className="bg-slate-950/75 border border-sky-500/35 rounded-lg p-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-bold text-sky-300">
+              <Camera className="w-3.5 h-3.5" />
+              카메라 · 광각 렌즈 설정
+            </span>
+            <button
+              type="button"
+              onClick={toggleShowCameraIn2D}
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition ${
+                showCameraIn2D
+                  ? 'bg-sky-600/30 border-sky-400 text-sky-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+              title="2D 평면도에 카메라와 타겟 드래그 아이콘 표시"
+            >
+              2D 카메라 {showCameraIn2D ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          {/* 렌즈 초점거리 (풀프레임 환산 12mm ~ 50mm) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-300">
+              <span>렌즈 초점거리</span>
+              <span className="font-mono font-bold text-sky-300">
+                {focalLengthMm}mm{' '}
+                <span className="text-[10px] text-slate-400 font-normal">
+                  ({focalLengthMm <= 16 ? '초광각' : focalLengthMm <= 24 ? '광각' : '표준'})
+                </span>
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {[12, 16, 24, 35, 50].map((mm) => (
+                <button
+                  key={mm}
+                  type="button"
+                  onClick={() => setFocalLengthMm(mm)}
+                  className={`py-1 rounded text-[10px] font-mono font-bold border transition ${
+                    focalLengthMm === mm
+                      ? 'bg-sky-600 border-sky-400 text-white'
+                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600'
+                  }`}
+                >
+                  {mm}mm
+                </button>
+              ))}
+            </div>
+            <input
+              type="range"
+              min={12}
+              max={50}
+              step={1}
+              value={focalLengthMm}
+              onChange={(e) => setFocalLengthMm(Number(e.target.value))}
+              className="w-full accent-sky-400"
+            />
+          </div>
+
+          {/* 카메라 위치 (X, Y, 높이 Z mm) */}
+          <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+            <div className="flex items-center justify-between text-[11px] text-slate-300">
+              <span className="font-semibold text-sky-200">카메라 위치 (mm)</span>
+              <div className="flex gap-1">
+                {[
+                  { label: '앉은눈', z: 1100 },
+                  { label: '눈높이', z: 1600 },
+                  { label: '높게', z: 2050 },
+                ].map((p) => (
+                  <button
+                    key={p.z}
+                    type="button"
+                    onClick={() => setManualCameraPose({ position: { z: p.z } }, true)}
+                    className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-700/50 border border-slate-700 text-[9px] text-slate-300 hover:text-white"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">X</span>
+                <input
+                  type="number"
+                  step={100}
+                  value={liveCameraPose.position.x}
+                  onChange={(e) =>
+                    setManualCameraPose({ position: { x: Number(e.target.value) || 0 } }, true)
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-white"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">Y</span>
+                <input
+                  type="number"
+                  step={100}
+                  value={liveCameraPose.position.y}
+                  onChange={(e) =>
+                    setManualCameraPose({ position: { y: Number(e.target.value) || 0 } }, true)
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-white"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">높이 Z</span>
+                <input
+                  type="number"
+                  step={50}
+                  min={200}
+                  max={25000}
+                  value={liveCameraPose.position.z}
+                  onChange={(e) =>
+                    setManualCameraPose({ position: { z: Number(e.target.value) || 1600 } }, true)
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-sky-300"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* 타겟(바라보는 지점) 위치 (X, Y, 높이 Z mm) */}
+          <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+            <div className="flex items-center justify-between text-[11px] text-slate-300">
+              <span className="font-semibold text-amber-200">타겟(바라보는 곳) (mm)</span>
+              <span className="text-[9px] text-slate-400">2D에서 드래그 가능</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">X</span>
+                <input
+                  type="number"
+                  step={100}
+                  value={liveCameraPose.target.x}
+                  onChange={(e) =>
+                    setManualCameraPose({ target: { x: Number(e.target.value) || 0 } }, true)
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-white"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">Y</span>
+                <input
+                  type="number"
+                  step={100}
+                  value={liveCameraPose.target.y}
+                  onChange={(e) =>
+                    setManualCameraPose({ target: { y: Number(e.target.value) || 0 } }, true)
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-white"
+                />
+              </label>
+              <label className="space-y-0.5">
+                <span className="text-[10px] text-slate-400 block">높이 Z</span>
+                <input
+                  type="number"
+                  step={50}
+                  min={0}
+                  max={10000}
+                  value={liveCameraPose.target.z}
+                  onChange={(e) =>
+                    setManualCameraPose({ target: { z: Number(e.target.value) || 1400 } }, true)
+                  }
+                  className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono text-amber-300"
+                />
+              </label>
+            </div>
+          </div>
         </section>
 
         {/* ★ 2단계: 마감재(벽면 개별 벽지 · 공간별 바닥재) & 조명 시뮬레이터 */}
