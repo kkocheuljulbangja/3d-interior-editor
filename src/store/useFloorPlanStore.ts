@@ -199,7 +199,7 @@ interface FloorPlanStore {
   saveLayoutSlot: (slot: LayoutSlotKey) => void;
   loadLayoutSlot: (slot: LayoutSlotKey) => void;
 
-  // 4단계: AI 실사 재렌더링 & 전후 비교 갤러리
+  // 4단계: AI 실사 재렌더링 & 전후 비교 갤러리 & AI 텍스트 명령 수정
   renderStudioOpen: boolean;
   pendingSnapshotUrl: string | null;
   isRenderingPhotoreal: boolean;
@@ -207,6 +207,11 @@ interface FloorPlanStore {
   renderHistory: RenderHistoryItem[];
   activeRenderId: string | null;
   viewResetTick: number;
+  aiCommandBusy: boolean;
+  aiCommandReply: string | null;
+  aiCommandError: string | null;
+  runAiEditCommand: (instruction: string) => Promise<void>;
+  clearAiCommandStatus: () => void;
   triggerViewReset: () => void;
   openRenderStudio: (snapshotUrl: string) => void;
   closeRenderStudio: () => void;
@@ -261,6 +266,9 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   renderHistory: [],
   activeRenderId: null,
   viewResetTick: 0,
+  aiCommandBusy: false,
+  aiCommandReply: null,
+  aiCommandError: null,
   ai: {
     isAnalyzing: false,
     summary: null,
@@ -1404,6 +1412,311 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         selection: null,
       };
     }),
+
+  clearAiCommandStatus: () => set({ aiCommandReply: null, aiCommandError: null }),
+
+  runAiEditCommand: async (instruction) => {
+    const trimmed = instruction.trim();
+    if (!trimmed) return;
+    set({ aiCommandBusy: true, aiCommandError: null });
+
+    const state = get();
+    const sceneSummary = {
+      ceilingHeightMm: state.project.meta.ceilingHeightMm,
+      lightingPreset: state.lightingPreset,
+      nightMoodMode: state.nightMoodMode,
+      showCeiling: state.showCeiling,
+      focalLengthMm: state.focalLengthMm,
+      rooms: state.project.rooms.map((r) => ({
+        id: r.id,
+        name: r.name,
+        floorMaterialId: r.floorMaterialId,
+      })),
+      furniture: state.project.furniture.map((f) => ({
+        id: f.id,
+        category: f.category,
+        name: f.name,
+        x: f.position.x,
+        y: f.position.y,
+        z: f.position.z,
+        widthMm: f.dimensionsMm.width,
+        depthMm: f.dimensionsMm.depth,
+        heightMm: f.dimensionsMm.height,
+        rotationDeg: f.rotationDeg,
+        color: f.color,
+      })),
+    };
+
+    try {
+      const res = await fetch('/api/ai-edit-command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instruction: trimmed, sceneSummary }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        set({
+          aiCommandBusy: false,
+          aiCommandError: data.message || 'AI 명령 처리에 실패했어. 다시 시도해 줘.',
+        });
+        return;
+      }
+
+      const actions = Array.isArray(data.actions) ? data.actions : [];
+      if (actions.length > 0) {
+        // 모든 AI 수정 사항을 1개의 Undo 스냅샷으로 묶어 Ctrl+Z 한 방에 원복 가능!
+        const cur = get();
+        const nextProject = cloneProject(cur.project);
+        let nextLightingPreset = cur.lightingPreset;
+        let nextLightingIntensity = cur.lightingIntensity;
+        let nextNightMoodMode = cur.nightMoodMode;
+        let nextShowCeiling = cur.showCeiling;
+        let nextFocalLengthMm = cur.focalLengthMm;
+        let nextViewportAspect16x9 = cur.viewportAspect16x9;
+        let pendingCameraRoomId: string | null = null;
+        let pendingCameraMode: CameraMode | null = null;
+
+        const findRoomByKeyword = (kw?: string) => {
+          if (!kw) return nextProject.rooms.find((r) => r.name.includes('거실')) || nextProject.rooms[0];
+          const clean = String(kw).replace(/\s+/g, '').toLowerCase();
+          return (
+            nextProject.rooms.find((r) =>
+              r.name.replace(/\s+/g, '').toLowerCase().includes(clean)
+            ) ||
+            nextProject.rooms.find((r) => r.name.includes('거실')) ||
+            nextProject.rooms[0]
+          );
+        };
+
+        const getRoomCenter = (room: FloorPlanProject['rooms'][number] | undefined): Point2D => {
+          if (!room || room.polygon.length === 0) return { x: 7500, y: 8800 };
+          const sum = room.polygon.reduce(
+            (acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }),
+            { x: 0, y: 0 }
+          );
+          return {
+            x: Math.round(sum.x / room.polygon.length),
+            y: Math.round(sum.y / room.polygon.length),
+          };
+        };
+
+        for (const act of actions) {
+          if (!act || typeof act !== 'object') continue;
+          const t = String(act.type || '');
+
+          if (t === 'set_wall_material_all' && typeof act.materialId === 'string') {
+            nextProject.walls = nextProject.walls.map((w) => ({
+              ...w,
+              materialId: act.materialId,
+              materialIdFront: undefined,
+              materialIdBack: undefined,
+            }));
+          } else if (t === 'set_room_floor' && typeof act.floorMaterialId === 'string') {
+            const kw = String(act.roomNameKeyword || 'ALL');
+            if (kw.toUpperCase() === 'ALL' || kw.includes('전체')) {
+              nextProject.rooms = nextProject.rooms.map((r) => ({
+                ...r,
+                floorMaterialId: act.floorMaterialId,
+              }));
+            } else {
+              const clean = kw.replace(/\s+/g, '').toLowerCase();
+              nextProject.rooms = nextProject.rooms.map((r) =>
+                r.name.replace(/\s+/g, '').toLowerCase().includes(clean)
+                  ? { ...r, floorMaterialId: act.floorMaterialId }
+                  : r
+              );
+            }
+          } else if (t === 'add_furniture' && typeof act.category === 'string') {
+            const preset = FURNITURE_CATALOG.find((c) => c.category === act.category);
+            if (!preset) continue;
+            const room = findRoomByKeyword(act.roomNameKeyword);
+            const center = getRoomCenter(room);
+            const count = Math.max(1, Math.min(12, Math.round(Number(act.count) || 1)));
+            const layout = act.layout === 'column' ? 'column' : 'row';
+            const spacing = Math.max(
+              250,
+              Math.min(2400, Math.round(Number(act.spacingMm) || (isLightFixture(preset.category) ? 900 : 700)))
+            );
+            const minZ = getFurnitureMinElevationMm(preset.category);
+            const zVal = Math.max(
+              minZ,
+              Math.min(2500, Math.round(Number(act.zMm ?? preset.elevationMm ?? 0)))
+            );
+            const rotDeg = ((Math.round(Number(act.rotationDeg) || 0) % 360) + 360) % 360;
+
+            for (let i = 0; i < count; i++) {
+              const offsetIndex = i - (count - 1) / 2;
+              const px = layout === 'row' ? Math.round(center.x + offsetIndex * spacing) : center.x;
+              const py = layout === 'column' ? Math.round(center.y + offsetIndex * spacing) : center.y;
+              nextProject.furniture.push({
+                id: createId('f'),
+                category: preset.category,
+                name: preset.name,
+                position: { x: px, y: py, z: zVal },
+                rotationDeg: rotDeg,
+                dimensionsMm: {
+                  width: Math.max(80, Math.round(Number(act.widthMm) || preset.dimensionsMm.width)),
+                  depth: Math.max(40, Math.round(Number(act.depthMm) || preset.dimensionsMm.depth)),
+                  height: Math.max(40, Math.round(Number(act.heightMm) || preset.dimensionsMm.height)),
+                },
+                color: typeof act.color === 'string' && act.color.startsWith('#') ? act.color : preset.color,
+                material: preset.material,
+                ...(act.lightIntensity !== undefined
+                  ? { lightIntensity: Math.max(0.2, Math.min(3.0, Number(act.lightIntensity) || 1.4)) }
+                  : {}),
+              });
+            }
+          } else if (t === 'update_furniture') {
+            nextProject.furniture = nextProject.furniture.map((f) => {
+              const matchId = act.targetId && f.id === act.targetId;
+              const matchCat = act.targetCategory && f.category === act.targetCategory;
+              const matchName =
+                act.targetNameKeyword &&
+                f.name.toLowerCase().includes(String(act.targetNameKeyword).toLowerCase());
+              if (!matchId && !matchCat && !matchName) return f;
+              const minZ = getFurnitureMinElevationMm(f.category);
+              return {
+                ...f,
+                ...(typeof act.color === 'string' && act.color.startsWith('#') ? { color: act.color } : {}),
+                ...(act.rotationDeg !== undefined
+                  ? { rotationDeg: ((Math.round(Number(act.rotationDeg)) % 360) + 360) % 360 }
+                  : {}),
+                ...(typeof act.flippedX === 'boolean' ? { flippedX: act.flippedX } : {}),
+                ...(act.lightIntensity !== undefined
+                  ? { lightIntensity: Math.max(0.2, Math.min(3.0, Number(act.lightIntensity) || 1.4)) }
+                  : {}),
+                position: {
+                  ...f.position,
+                  ...(act.zMm !== undefined
+                    ? { z: Math.max(minZ, Math.min(2500, Math.round(Number(act.zMm)))) }
+                    : {}),
+                },
+                dimensionsMm: {
+                  width: act.widthMm ? Math.max(80, Math.round(Number(act.widthMm))) : f.dimensionsMm.width,
+                  depth: act.depthMm ? Math.max(40, Math.round(Number(act.depthMm))) : f.dimensionsMm.depth,
+                  height: act.heightMm ? Math.max(40, Math.round(Number(act.heightMm))) : f.dimensionsMm.height,
+                },
+              };
+            });
+          } else if (t === 'delete_furniture') {
+            if (act.deleteAll) {
+              nextProject.furniture = [];
+            } else {
+              nextProject.furniture = nextProject.furniture.filter((f) => {
+                if (act.targetId && f.id === act.targetId) return false;
+                if (act.targetCategory && f.category === act.targetCategory) return false;
+                if (
+                  act.targetNameKeyword &&
+                  f.name.toLowerCase().includes(String(act.targetNameKeyword).toLowerCase())
+                ) {
+                  return false;
+                }
+                return true;
+              });
+            }
+          } else if (t === 'align_furniture' && act.targetCategory) {
+            const matched = nextProject.furniture.filter((f) => f.category === act.targetCategory);
+            if (matched.length >= 2) {
+              if (act.mode === 'centerY') {
+                const avgY = Math.round(matched.reduce((a, f) => a + f.position.y, 0) / matched.length);
+                matched.forEach((f) => {
+                  f.position.y = avgY;
+                });
+              } else if (act.mode === 'centerX') {
+                const avgX = Math.round(matched.reduce((a, f) => a + f.position.x, 0) / matched.length);
+                matched.forEach((f) => {
+                  f.position.x = avgX;
+                });
+              } else if (act.mode === 'distributeX' && matched.length >= 3) {
+                const sorted = [...matched].sort((a, b) => a.position.x - b.position.x);
+                const firstX = sorted[0].position.x;
+                const step = (sorted[sorted.length - 1].position.x - firstX) / (sorted.length - 1);
+                sorted.forEach((f, idx) => {
+                  f.position.x = Math.round(firstX + step * idx);
+                });
+              } else if (act.mode === 'distributeY' && matched.length >= 3) {
+                const sorted = [...matched].sort((a, b) => a.position.y - b.position.y);
+                const firstY = sorted[0].position.y;
+                const step = (sorted[sorted.length - 1].position.y - firstY) / (sorted.length - 1);
+                sorted.forEach((f, idx) => {
+                  f.position.y = Math.round(firstY + step * idx);
+                });
+              }
+            }
+          } else if (t === 'set_ceiling_height' && act.ceilingHeightMm) {
+            nextProject.meta.ceilingHeightMm = Math.max(
+              1800,
+              Math.min(5000, Math.round(Number(act.ceilingHeightMm)))
+            );
+          } else if (t === 'set_lighting') {
+            if (
+              act.lightingPreset === 'daylight' ||
+              act.lightingPreset === 'neutral' ||
+              act.lightingPreset === 'warm'
+            ) {
+              nextLightingPreset = act.lightingPreset;
+            }
+            if (act.lightingIntensity !== undefined) {
+              nextLightingIntensity = Math.max(0.4, Math.min(1.5, Number(act.lightingIntensity) || 1.0));
+            }
+            if (typeof act.nightMoodMode === 'boolean') {
+              nextNightMoodMode = act.nightMoodMode;
+            }
+            if (typeof act.showCeiling === 'boolean') {
+              nextShowCeiling = act.showCeiling;
+            }
+          } else if (t === 'set_camera') {
+            if (act.focalLengthMm) {
+              nextFocalLengthMm = Math.max(10, Math.min(85, Math.round(Number(act.focalLengthMm))));
+            }
+            if (typeof act.viewportAspect16x9 === 'boolean') {
+              nextViewportAspect16x9 = act.viewportAspect16x9;
+            }
+            if (act.cameraMode === 'eye_level' || act.cameraMode === 'orbit') {
+              pendingCameraMode = act.cameraMode;
+            }
+            if (act.roomNameKeyword) {
+              const room = findRoomByKeyword(act.roomNameKeyword);
+              if (room) pendingCameraRoomId = room.id;
+            }
+          }
+        }
+
+        set((s) => ({
+          history: [...s.history.slice(-49), cloneProject(s.project)],
+          future: [],
+          project: nextProject,
+          lightingPreset: nextLightingPreset,
+          lightingIntensity: nextLightingIntensity,
+          nightMoodMode: nextNightMoodMode,
+          showCeiling: nextShowCeiling,
+          focalLengthMm: nextFocalLengthMm,
+          viewportAspect16x9: nextViewportAspect16x9,
+          aiCommandBusy: false,
+          aiCommandReply: data.reply || '요청한 대로 수정 완료했어!',
+          aiCommandError: null,
+          toastMessage: `✨ AI 수정 완료! (Ctrl+Z로 되돌리기 가능)`,
+        }));
+
+        if (pendingCameraRoomId) {
+          get().focusRoomCamera(pendingCameraRoomId, pendingCameraMode ?? 'eye_level');
+        } else if (pendingCameraMode) {
+          get().setCameraMode(pendingCameraMode);
+        }
+      } else {
+        set({
+          aiCommandBusy: false,
+          aiCommandReply: data.reply || '이해했지만 바꿀 항목을 찾지 못했어. 조금 더 구체적으로 말해 줘!',
+          aiCommandError: null,
+        });
+      }
+    } catch {
+      set({
+        aiCommandBusy: false,
+        aiCommandError: 'AI 서버에 연결할 수 없어. 잠시 후 다시 시도해 줘!',
+      });
+    }
+  },
 
   triggerViewReset: () => {
     get().focusOverviewCamera();

@@ -15,6 +15,7 @@ const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'HIGH').trim().toUp
 const IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').trim();
 const DAILY_RENDER_LIMIT = Math.max(1, Number(process.env.DAILY_RENDER_LIMIT || 30));
 const DAILY_ANALYZE_LIMIT = Math.max(1, Number(process.env.DAILY_ANALYZE_LIMIT || 20));
+const DAILY_EDIT_LIMIT = Math.max(1, Number(process.env.DAILY_EDIT_LIMIT || 50));
 const ACCESS_PIN = (process.env.ACCESS_PIN || '').trim();
 const RETRYABLE_FALLBACK_STATUSES = new Set([400, 404, 429, 503]);
 
@@ -65,6 +66,10 @@ let analyzeQuotaState = {
   dateKey: getKstDateKey(),
   used: 0,
 };
+let editQuotaState = {
+  dateKey: getKstDateKey(),
+  used: 0,
+};
 
 function getRenderQuota() {
   const today = getKstDateKey();
@@ -87,6 +92,18 @@ function getAnalyzeQuota() {
     limit: DAILY_ANALYZE_LIMIT,
     used: analyzeQuotaState.used,
     remaining: Math.max(0, DAILY_ANALYZE_LIMIT - analyzeQuotaState.used),
+  };
+}
+
+function getEditQuota() {
+  const today = getKstDateKey();
+  if (editQuotaState.dateKey !== today) {
+    editQuotaState = { dateKey: today, used: 0 };
+  }
+  return {
+    limit: DAILY_EDIT_LIMIT,
+    used: editQuotaState.used,
+    remaining: Math.max(0, DAILY_EDIT_LIMIT - editQuotaState.used),
   };
 }
 
@@ -822,6 +839,170 @@ Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan
     return res.status(500).json({
       error: 'SERVER_ERROR',
       message: 'AI 실사 렌더링 중 서버 오류가 발생했어.',
+    });
+  }
+});
+
+app.post('/api/ai-edit-command', async (req, res) => {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(400).json({
+        error: 'MISSING_API_KEY',
+        message: 'Gemini API 키가 설정되지 않았어. .env 파일에 GEMINI_API_KEY를 입력해 줘.',
+      });
+    }
+
+    if (ACCESS_PIN) {
+      const providedPin = String(req.headers['x-access-pin'] || req.body?.pin || '').trim();
+      if (providedPin !== ACCESS_PIN) {
+        return res.status(401).json({
+          error: 'INVALID_PIN',
+          message: '접속 PIN 번호가 올바르지 않아. PIN을 확인해 줘.',
+        });
+      }
+    }
+
+    const editQuota = getEditQuota();
+    if (editQuota.remaining <= 0) {
+      return res.status(429).json({
+        error: 'DAILY_EDIT_LIMIT_EXCEEDED',
+        message: `오늘의 AI 말로 수정 횟수(${editQuota.limit}회)를 모두 사용했어. 한국 시간 자정에 초기화돼!`,
+      });
+    }
+
+    const { instruction, sceneSummary } = req.body || {};
+    const cleanInstruction = String(instruction || '').trim();
+    if (!cleanInstruction) {
+      return res.status(400).json({
+        error: 'EMPTY_INSTRUCTION',
+        message: '수정하고 싶은 내용을 한글로 입력해 줘!',
+      });
+    }
+
+    const systemPrompt = `당신은 '범용 3D 인테리어 에디터'의 AI 편집 어시스턴트입니다.
+사용자의 자연어 요청을 해석해 현재 3D 인테리어 도면을 안전하게 수정할 수 있는 **구조화된 액션 배열(JSON)**만 반환하세요.
+
+[허용 벽지 ID]
+${ALLOWED_WALL_MATERIALS.join(', ')}
+
+[허용 바닥재 ID]
+${ALLOWED_FLOOR_MATERIALS.join(', ')}
+
+[허용 가구·조명·커튼·거울 category ID]
+bed(퀸침대), bed_single(싱글침대), sofa_straight(일자소파), sofa_l(L자소파), recliner(리클라이너), tv_stand(거실장), coffee_table(소파테이블), side_table(사이드테이블), rug(러그), potted_plant(화분), air_conditioner(에어컨), dining_table(식탁세트), kitchen_island(주방아일랜드), kitchen_sink(싱크대), kitchen_upper_cabinet(주방상부장), kitchen_tall_cabinet(키큰장), bar_stool_table(홈바테이블), refrigerator(냉장고), kimchi_fridge(김치냉장고), wardrobe(붙박이장), dresser(서랍장), desk_set(책상세트), desk_l(L자책상), bookshelf(책장), display_cabinet(유리장식장), shoe_cabinet(신발장), system_hanger(시스템행거), console_table(콘솔테이블), floor_lamp(플로어스탠드), vanity(화장대), washer_tower(세탁기건조기), partition(가벽파티션), toilet(양변기), vanity_sink(세면대), bathtub(욕조), shower_glass(샤워부스유리), bath_mirror(욕실거울장), wall_cabinet(벽돌출장), downlight(매립다운라이트), t5_indirect(T5간접조명바), pendant_light(식탁펜던트조명), wall_sconce(벽부등), curtain_sheer(쉬폰커튼), curtain_blackout(암막커튼), blind_venetian(우드블라인드), full_mirror(전신거울)
+
+[지원 액션 형식 (actions 배열 요소)]
+1. { "type": "set_wall_material_all", "materialId": "warm-white" }
+2. { "type": "set_room_floor", "roomNameKeyword": "거실" 또는 "ALL", "floorMaterialId": "herringbone" }
+3. { "type": "add_furniture", "category": "downlight", "roomNameKeyword": "거실", "count": 4, "layout": "row" | "column" | "single", "spacingMm": 900, "rotationDeg": 0, "color": "#ffdfaa", "lightIntensity": 1.6, "widthMm": 1200, "depthMm": 600, "heightMm": 800, "zMm": 2250 }
+   - count, layout, spacingMm, color, lightIntensity, widthMm, depthMm, heightMm, zMm, rotationDeg는 사용자가 언급한 항목만 선택적으로 넣으세요.
+   - 조명 색온도 팁: 전구색(3000K)="#ffd296", 주백색(4000K)="#fff0d4", 주광색(6000K)="#eef6ff"
+4. { "type": "update_furniture", "targetCategory": "downlight" (또는 "targetNameKeyword": "소파", 또는 "targetId": "f_..."), "color": "#ffd296", "lightIntensity": 1.8, "rotationDeg": 90, "flippedX": true, "widthMm": 3000, "depthMm": 1000, "heightMm": 850, "zMm": 0 }
+5. { "type": "delete_furniture", "targetCategory": "downlight" (또는 "targetNameKeyword": "침대", 또는 "targetId": "f_...", 또는 "deleteAll": true) }
+6. { "type": "align_furniture", "targetCategory": "downlight", "mode": "centerY" | "centerX" | "distributeX" | "distributeY" }
+7. { "type": "set_ceiling_height", "ceilingHeightMm": 2500 }
+8. { "type": "set_lighting", "lightingPreset": "daylight" | "neutral" | "warm", "lightingIntensity": 1.0, "nightMoodMode": true, "showCeiling": true }
+9. { "type": "set_camera", "roomNameKeyword": "거실", "cameraMode": "eye_level" | "orbit", "focalLengthMm": 16, "viewportAspect16x9": true }
+
+[현재 3D 도면 상태 요약]
+${JSON.stringify(sceneSummary || {}, null, 2)}
+
+[사용자 요청]
+${cleanInstruction}
+
+[출력 JSON 형식 - 순수 JSON만 반환]
+{
+  "reply": "사용자에게 친근한 한글로 무엇을 어떻게 수정했는지 1~2문장 요약",
+  "actions": [ ... ]
+}`;
+
+    const modelsToTry = [
+      DEFAULT_MODEL,
+      ...FALLBACK_MODELS.filter((m) => m !== DEFAULT_MODEL),
+    ];
+
+    let response = null;
+    let usedModel = DEFAULT_MODEL;
+    let lastErrText = '';
+
+    for (const modelName of modelsToTry) {
+      usedModel = modelName;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const generationConfig = {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      };
+      if (modelName.includes('gemini-3.1-pro')) {
+        generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+      }
+
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: systemPrompt }] }],
+          generationConfig,
+        }),
+      });
+
+      if (response.ok) break;
+      lastErrText = await response.text();
+      console.warn(
+        `[ai-edit-command] 모델 ${modelName} 실패 (HTTP ${response.status}), 예비 모델 확인`
+      );
+      if (!RETRYABLE_FALLBACK_STATUSES.has(response.status)) break;
+    }
+
+    if (!response || !response.ok) {
+      return res.status(502).json({
+        error: 'GEMINI_API_ERROR',
+        message: `AI 명령 해석에 실패했어 (HTTP ${response?.status ?? 500}, 모델: ${usedModel}).`,
+        details: lastErrText.slice(0, 400),
+      });
+    }
+
+    const data = await response.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      return res.status(502).json({
+        error: 'EMPTY_AI_RESPONSE',
+        message: 'AI가 응답을 돌려주지 않았어. 다시 한 번 말해 줄래?',
+      });
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      const match = rawText.match(/\{[\s\S]*\}/);
+      if (!match) {
+        return res.status(502).json({
+          error: 'INVALID_JSON',
+          message: 'AI 명령 형식을 읽지 못했어. 조금 더 간단하게 말해 줘!',
+        });
+      }
+      parsed = JSON.parse(match[0]);
+    }
+
+    editQuotaState.used += 1;
+    const updatedQuota = getEditQuota();
+
+    return res.json({
+      usedModel,
+      reply: String(parsed.reply || '요청한 대로 도면을 수정했어!'),
+      actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      dailyEditLimit: updatedQuota.limit,
+      dailyEditRemaining: updatedQuota.remaining,
+    });
+  } catch (err) {
+    console.error('[ai-edit-command error]', err);
+    return res.status(500).json({
+      error: 'SERVER_ERROR',
+      message: 'AI 명령 처리 중 서버 오류가 발생했어.',
     });
   }
 });

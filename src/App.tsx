@@ -7,6 +7,7 @@ import { Viewport3D } from './components/Viewport3D';
 import { InspectorPanel } from './components/InspectorPanel';
 import { RenderStudioModal } from './components/RenderStudioModal';
 import { GlobalTooltip } from './components/GlobalTooltip';
+import { AiCommandBar } from './components/AiCommandBar';
 import { useFloorPlanStore } from './store/useFloorPlanStore';
 
 export const App: React.FC = () => {
@@ -228,6 +229,9 @@ export const App: React.FC = () => {
 
       {/* 4단계: AI 사진급 실사 렌더링 & 전후 비교 스튜디오 모달 */}
       <RenderStudioModal />
+
+      {/* AI 말로 수정 플로팅 텍스트 명령창 */}
+      <AiCommandBar />
 
       {/* 전역 빠른 한글 말풍선 툴팁 */}
       <GlobalTooltip />
