@@ -14,7 +14,9 @@ const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview').tri
 const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'HIGH').trim().toUpperCase();
 const IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').trim();
 const DAILY_RENDER_LIMIT = Math.max(1, Number(process.env.DAILY_RENDER_LIMIT || 30));
+const DAILY_ANALYZE_LIMIT = Math.max(1, Number(process.env.DAILY_ANALYZE_LIMIT || 20));
 const ACCESS_PIN = (process.env.ACCESS_PIN || '').trim();
+const RETRYABLE_FALLBACK_STATUSES = new Set([400, 404, 429, 503]);
 
 const FALLBACK_MODELS = [
   'gemini-3.1-pro-preview',
@@ -28,14 +30,23 @@ const IMAGE_FALLBACK_MODELS = [
   'gemini-3.1-flash-image-preview',
 ];
 
-// 일일 실사 렌더링 횟수 추적 (날짜 바뀌면 자동 리셋)
+/** 한국 표준시(KST, UTC+9) 기준 YYYY-MM-DD 날짜 키 반환 (매일 한국 자정 초기화) */
+function getKstDateKey() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// 일일 실사 렌더링 및 AI 도면 분석 횟수 추적 (한국 자정마다 자동 리셋)
 let renderQuotaState = {
-  dateKey: new Date().toISOString().slice(0, 10),
+  dateKey: getKstDateKey(),
+  used: 0,
+};
+let analyzeQuotaState = {
+  dateKey: getKstDateKey(),
   used: 0,
 };
 
 function getRenderQuota() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getKstDateKey();
   if (renderQuotaState.dateKey !== today) {
     renderQuotaState = { dateKey: today, used: 0 };
   }
@@ -46,18 +57,33 @@ function getRenderQuota() {
   };
 }
 
+function getAnalyzeQuota() {
+  const today = getKstDateKey();
+  if (analyzeQuotaState.dateKey !== today) {
+    analyzeQuotaState = { dateKey: today, used: 0 };
+  }
+  return {
+    limit: DAILY_ANALYZE_LIMIT,
+    used: analyzeQuotaState.used,
+    remaining: Math.max(0, DAILY_ANALYZE_LIMIT - analyzeQuotaState.used),
+  };
+}
+
 app.use(express.json({ limit: '25mb' }));
 
 app.get('/api/health', (_req, res) => {
-  const quota = getRenderQuota();
+  const renderQuota = getRenderQuota();
+  const analyzeQuota = getAnalyzeQuota();
   res.json({
     ok: true,
     hasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
     model: DEFAULT_MODEL,
     imageModel: IMAGE_MODEL,
     thinkingLevel: THINKING_LEVEL,
-    dailyRenderLimit: quota.limit,
-    dailyRenderRemaining: quota.remaining,
+    dailyRenderLimit: renderQuota.limit,
+    dailyRenderRemaining: renderQuota.remaining,
+    dailyAnalyzeLimit: analyzeQuota.limit,
+    dailyAnalyzeRemaining: analyzeQuota.remaining,
     pinRequired: Boolean(ACCESS_PIN),
   });
 });
@@ -408,6 +434,24 @@ app.post('/api/analyze-floorplan', async (req, res) => {
       });
     }
 
+    if (ACCESS_PIN) {
+      const providedPin = String(req.headers['x-access-pin'] || req.body?.pin || '').trim();
+      if (providedPin !== ACCESS_PIN) {
+        return res.status(401).json({
+          error: 'INVALID_PIN',
+          message: '접속 PIN 번호가 올바르지 않아. PIN을 확인해 줘.',
+        });
+      }
+    }
+
+    const analyzeQuota = getAnalyzeQuota();
+    if (analyzeQuota.remaining <= 0) {
+      return res.status(429).json({
+        error: 'DAILY_ANALYZE_LIMIT_EXCEEDED',
+        message: `오늘의 AI 도면 자동 분석 횟수(${analyzeQuota.limit}회)를 모두 사용했어. 한국 시간 자정에 다시 초기화돼!`,
+      });
+    }
+
     const {
       imageBase64,
       mimeType,
@@ -484,7 +528,10 @@ app.post('/api/analyze-floorplan', async (req, res) => {
 
       if (response.ok) break;
       lastErrText = await response.text();
-      if (response.status !== 404) break;
+      console.warn(
+        `[analyze-floorplan] 모델 ${modelName} 실패 (HTTP ${response.status}), 예비 모델 확인`
+      );
+      if (!RETRYABLE_FALLBACK_STATUSES.has(response.status)) break;
     }
 
     if (!response || !response.ok) {
@@ -541,6 +588,9 @@ app.post('/api/analyze-floorplan', async (req, res) => {
         }))
       : [];
 
+    analyzeQuotaState.used += 1;
+    const updatedAnalyzeQuota = getAnalyzeQuota();
+
     return res.json({
       usedModel,
       summary:
@@ -549,6 +599,8 @@ app.post('/api/analyze-floorplan', async (req, res) => {
       underlayAlignment,
       questions,
       project,
+      dailyAnalyzeLimit: updatedAnalyzeQuota.limit,
+      dailyAnalyzeRemaining: updatedAnalyzeQuota.remaining,
     });
   } catch (err) {
     console.error('[analyze-floorplan error]', err);
@@ -707,7 +759,10 @@ Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan
 
       if (response.ok) break;
       lastErrText = await response.text();
-      if (response.status !== 404) break;
+      console.warn(
+        `[render-photoreal] 모델 ${modelName} 실패 (HTTP ${response.status}), 예비 모델 확인`
+      );
+      if (!RETRYABLE_FALLBACK_STATUSES.has(response.status)) break;
     }
 
     if (!response || !response.ok) {
