@@ -818,40 +818,50 @@ export const Viewport3D: React.FC = () => {
     ];
   }, [project.walls]);
 
-  // 시선 높이 세로 드래그 바 (바닥 100mm ~ 2000mm)
+  // 시선 높이(0.1m ~ 2.0m) & 타겟 높이(0.0m ~ 2.3m) 나란히 세로 드래그 바
   const heightTrackRef = useRef<HTMLDivElement>(null);
-  const [isDraggingHeight, setIsDraggingHeight] = useState(false);
+  const targetTrackRef = useRef<HTMLDivElement>(null);
+  const [draggingSlider, setDraggingSlider] = useState<'eye' | 'target' | null>(null);
 
-  const applyHeightFromClientY = (clientY: number) => {
+  const applyEyeHeightFromClientY = (clientY: number) => {
     const track = heightTrackRef.current;
     if (!track) return;
     const rect = track.getBoundingClientRect();
     const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
-    const nextZ = Math.round((100 + ratio * 1900) / 20) * 20; // 100mm ~ 2000mm (20mm 단위)
-    const deltaZ = nextZ - liveCameraPose.position.z;
-    setManualCameraPose(
-      {
-        position: { z: nextZ },
-        target: { z: Math.max(0, Math.min(2500, liveCameraPose.target.z + deltaZ)) },
-      },
-      true
-    );
+    const nextZ = Math.round((100 + ratio * 1900) / 20) * 20; // 100mm ~ 2000mm
+    setManualCameraPose({ position: { z: nextZ } }, true);
+  };
+
+  const applyTargetHeightFromClientY = (clientY: number) => {
+    const track = targetTrackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    const nextTargetZ = Math.round((ratio * 2300) / 20) * 20; // 0mm ~ 2300mm
+    setManualCameraPose({ target: { z: nextTargetZ } }, true);
   };
 
   useEffect(() => {
-    if (!isDraggingHeight) return;
-    const onMove = (e: PointerEvent) => applyHeightFromClientY(e.clientY);
-    const onUp = () => setIsDraggingHeight(false);
+    if (!draggingSlider) return;
+    const onMove = (e: PointerEvent) => {
+      if (draggingSlider === 'eye') applyEyeHeightFromClientY(e.clientY);
+      else applyTargetHeightFromClientY(e.clientY);
+    };
+    const onUp = () => setDraggingSlider(null);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-  }, [isDraggingHeight, liveCameraPose]);
+  }, [draggingSlider, liveCameraPose]);
 
   const clampedEyeMm = Math.max(100, Math.min(2000, liveCameraPose.position.z));
   const eyeHeightPct = ((clampedEyeMm - 100) / 1900) * 100;
+  const clampedTargetMm = Math.max(0, Math.min(2300, liveCameraPose.target.z));
+  const targetHeightPct = (clampedTargetMm / 2300) * 100;
 
   return (
     <div ref={canvasContainerRef} className="relative w-full h-full bg-slate-900">
@@ -934,43 +944,83 @@ export const Viewport3D: React.FC = () => {
         </div>
       </div>
 
-      {/* ★ 3D 화면 왼쪽: 시선 높이 세로 드래그 바 (바닥 0.1m ~ 2.0m) */}
-      <div
-        className="absolute bottom-[178px] left-3 z-20 bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl select-none flex flex-col items-center gap-1.5"
-        title="마우스로 위아래 드래그해 바닥(0.1m)부터 2.0m까지 시선 높이 조절"
-      >
-        <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
-        <span className="text-[11px] font-mono font-bold text-white leading-none">
-          {(clampedEyeMm / 1000).toFixed(2)}m
-        </span>
-        <div className="flex items-center gap-1.5 py-1">
-          <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
-            <span>2.0m</span>
-            <span>1.5m</span>
-            <span>1.0m</span>
-            <span>0.5m</span>
-            <span>바닥</span>
+      {/* ★ 3D 화면 왼쪽: 시선 높이(0.1~2.0m) + 타겟 높이(0.0~2.3m) 나란히 세로 드래그 바 */}
+      <div className="absolute bottom-[178px] left-3 z-20 flex items-stretch gap-2 select-none">
+        {/* 1) 시선 높이 슬라이더 */}
+        <div
+          className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
+          title="마우스로 위아래 드래그해 카메라 시선 높이(0.1m~2.0m) 조절"
+        >
+          <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
+          <span className="text-[11px] font-mono font-bold text-white leading-none">
+            {(clampedEyeMm / 1000).toFixed(2)}m
+          </span>
+          <div className="flex items-center gap-1.5 py-1">
+            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+              <span>2.0m</span>
+              <span>1.5m</span>
+              <span>1.0m</span>
+              <span>0.5m</span>
+              <span>바닥</span>
+            </div>
+            <div
+              ref={heightTrackRef}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraggingSlider('eye');
+                applyEyeHeightFromClientY(e.clientY);
+              }}
+              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+            >
+              <div
+                className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
+                style={{ height: `${eyeHeightPct}%` }}
+              />
+              <div
+                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
+                style={{ bottom: `${eyeHeightPct}%` }}
+              />
+            </div>
           </div>
-          <div
-            ref={heightTrackRef}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setIsDraggingHeight(true);
-              applyHeightFromClientY(e.clientY);
-            }}
-            className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize flex justify-center"
-          >
-            {/* 채워진 높이 막대 */}
+        </div>
+
+        {/* 2) 타겟 높이 슬라이더 */}
+        <div
+          className="bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl flex flex-col items-center gap-1.5"
+          title="마우스로 위아래 드래그해 카메라가 바라보는 타겟 높이(0.0m~2.3m) 조절"
+        >
+          <span className="text-[10px] font-bold text-amber-300 leading-none">타겟 높이</span>
+          <span className="text-[11px] font-mono font-bold text-white leading-none">
+            {(clampedTargetMm / 1000).toFixed(2)}m
+          </span>
+          <div className="flex items-center gap-1.5 py-1">
+            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+              <span>2.3m</span>
+              <span>1.7m</span>
+              <span>1.2m</span>
+              <span>0.6m</span>
+              <span>바닥</span>
+            </div>
             <div
-              className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
-              style={{ height: `${eyeHeightPct}%` }}
-            />
-            {/* 드래그 손잡이 */}
-            <div
-              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
-              style={{ bottom: `${eyeHeightPct}%` }}
-            />
+              ref={targetTrackRef}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraggingSlider('target');
+                applyTargetHeightFromClientY(e.clientY);
+              }}
+              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+            >
+              <div
+                className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-amber-600/70 to-yellow-400/80 pointer-events-none"
+                style={{ height: `${targetHeightPct}%` }}
+              />
+              <div
+                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
+                style={{ bottom: `${targetHeightPct}%` }}
+              />
+            </div>
           </div>
         </div>
       </div>
