@@ -251,7 +251,7 @@ export const Canvas2D: React.FC = () => {
     setScale(nextScale);
   };
 
-  const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handleMouseDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button === 1 || e.button === 2) {
       e.preventDefault();
       setIsPanning(true);
@@ -434,7 +434,7 @@ export const Canvas2D: React.FC = () => {
     }
   };
 
-  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handleMouseMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (isPanning) {
       const dx = e.clientX - panOriginRef.current.mx;
       const dy = e.clientY - panOriginRef.current.my;
@@ -997,10 +997,10 @@ export const Canvas2D: React.FC = () => {
         </button>
       </div>
 
-      {/* 메인 SVG 캔버스 */}
+      {/* 메인 SVG 캔버스 (PC 마우스 + 태블릿 터치/펜슬 PointerEvent 완벽 지원) */}
       <svg
         ref={svgRef}
-        className={`w-full h-full ${
+        className={`w-full h-full touch-none ${
           isPanning
             ? 'cursor-grabbing'
             : activeTool === 'select'
@@ -1008,10 +1008,11 @@ export const Canvas2D: React.FC = () => {
               : 'cursor-crosshair'
         }`}
         onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        onPointerDown={handleMouseDown}
+        onPointerMove={handleMouseMove}
+        onPointerUp={handleMouseUp}
+        onPointerCancel={handleMouseUp}
+        onPointerLeave={handleMouseUp}
         onContextMenu={(e) => e.preventDefault()}
       >
         <defs>
@@ -1153,7 +1154,7 @@ export const Canvas2D: React.FC = () => {
                   return (
                     <g
                       key={op.id}
-                      onMouseDown={(e) => {
+                      onPointerDown={(e) => {
                         if (activeTool === 'select' && e.button === 0) {
                           e.stopPropagation();
                           setSelection({
@@ -1240,7 +1241,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#ec4899"
                             strokeWidth={2.5 / scale}
                             className="cursor-ew-resize"
-                            onMouseDown={(e) => {
+                            onPointerDown={(e) => {
                               if (e.button !== 0) return;
                               e.stopPropagation();
                               pushHistorySnapshot();
@@ -1264,7 +1265,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#ec4899"
                             strokeWidth={2.5 / scale}
                             className="cursor-ew-resize"
-                            onMouseDown={(e) => {
+                            onPointerDown={(e) => {
                               if (e.button !== 0) return;
                               e.stopPropagation();
                               pushHistorySnapshot();
@@ -1288,7 +1289,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#ffffff"
                             strokeWidth={2.5 / scale}
                             className="cursor-move"
-                            onMouseDown={(e) => {
+                            onPointerDown={(e) => {
                               if (e.button !== 0) return;
                               e.stopPropagation();
                               const rawPt = screenToMm(e.clientX, e.clientY);
@@ -1437,7 +1438,7 @@ export const Canvas2D: React.FC = () => {
                       const vx = -uy;
                       const vy = ux;
                       const startResize = (
-                        e: React.MouseEvent,
+                        e: React.PointerEvent,
                         edge: 'left' | 'right' | 'top' | 'bottom'
                       ) => {
                         if (e.button !== 0) return;
@@ -1489,7 +1490,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#0284c7"
                             strokeWidth={2 / scale}
                             className="cursor-ew-resize"
-                            onMouseDown={(e) => startResize(e, 'left')}
+                            onPointerDown={(e) => startResize(e, 'left')}
                           />
                           {/* 우측 폭 핸들 */}
                           <rect
@@ -1502,7 +1503,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#0284c7"
                             strokeWidth={2 / scale}
                             className="cursor-ew-resize"
-                            onMouseDown={(e) => startResize(e, 'right')}
+                            onPointerDown={(e) => startResize(e, 'right')}
                           />
                           {/* 상단 세로 핸들 */}
                           <rect
@@ -1515,7 +1516,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#0284c7"
                             strokeWidth={2 / scale}
                             className="cursor-ns-resize"
-                            onMouseDown={(e) => startResize(e, 'top')}
+                            onPointerDown={(e) => startResize(e, 'top')}
                           />
                           {/* 하단 세로 핸들 */}
                           <rect
@@ -1528,7 +1529,7 @@ export const Canvas2D: React.FC = () => {
                             stroke="#0284c7"
                             strokeWidth={2 / scale}
                             className="cursor-ns-resize"
-                            onMouseDown={(e) => startResize(e, 'bottom')}
+                            onPointerDown={(e) => startResize(e, 'bottom')}
                           />
                         </>
                       );
@@ -1551,7 +1552,7 @@ export const Canvas2D: React.FC = () => {
                       stroke="#ffffff"
                       strokeWidth={2.2 / scale}
                       className="cursor-grab active:cursor-grabbing"
-                      onMouseDown={(e) => {
+                      onPointerDown={(e) => {
                         if (e.button !== 0) return;
                         e.stopPropagation();
                         pushHistorySnapshot();
@@ -1689,7 +1690,7 @@ export const Canvas2D: React.FC = () => {
                 {/* 타겟(바라보는 지점) 드래그 핸들 */}
                 <g
                   className="cursor-move"
-                  onMouseDown={(e) => {
+                  onPointerDown={(e) => {
                     if (e.button !== 0) return;
                     e.stopPropagation();
                     setCameraDragMode('target');
@@ -1720,7 +1721,7 @@ export const Canvas2D: React.FC = () => {
                 {/* 카메라 위치 드래그 핸들 */}
                 <g
                   className="cursor-move"
-                  onMouseDown={(e) => {
+                  onPointerDown={(e) => {
                     if (e.button !== 0) return;
                     e.stopPropagation();
                     setCameraDragMode('camera');

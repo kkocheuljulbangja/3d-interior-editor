@@ -16,6 +16,9 @@ import {
   Copy,
   AlertTriangle,
   Camera,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { polygonAreaSqm, wallAngleDeg, wallLengthMm } from '../utils/geometry';
@@ -77,6 +80,7 @@ export const InspectorPanel: React.FC = () => {
   } = useFloorPlanStore();
 
   const [materialHint, setMaterialHint] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
 
   const selectedWall =
     selection?.type === 'wall'
@@ -121,16 +125,45 @@ export const InspectorPanel: React.FC = () => {
       ? `방공간 ${bedroomCount}개 (${bedroomRooms.map((r) => r.name.replace(/\s*\(추정\)/g, '')).join(', ')}) / 전체 구획 ${project.rooms.length}개`
       : `전체 구획 ${project.rooms.length}개 (거실·주방·욕실 등 포함)`;
 
+  if (collapsed) {
+    return (
+      <aside className="w-10 bg-slate-900 border-l border-slate-800 flex flex-col items-center py-3 gap-3 shrink-0 select-none">
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          title="속성·마감재·카메라 패널 펼치기"
+          className="p-1.5 rounded-md bg-slate-800 hover:bg-violet-600 text-slate-200"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <SlidersHorizontal className="w-4 h-4 text-amber-300" />
+        <span className="text-[10px] text-slate-400 [writing-mode:vertical-rl]">
+          속성 · 카메라
+        </span>
+      </aside>
+    );
+  }
+
   return (
     <aside className="w-72 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 overflow-y-auto">
-      <div className="p-3 border-b border-slate-800">
-        <h2 className="text-xs font-bold text-slate-200 tracking-wide">속성 및 치수 입력</h2>
-        <p
-          className="text-[11px] text-slate-400 mt-0.5"
-          title={bedroomNamesTitle}
+      <div className="p-3 border-b border-slate-800 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-xs font-bold text-slate-200 tracking-wide">속성 및 치수 입력</h2>
+          <p
+            className="text-[11px] text-slate-400 mt-0.5"
+            title={bedroomNamesTitle}
+          >
+            벽 {project.walls.length}개 · 방공간 {bedroomCount}개(추정) · 가구 {project.furniture.length}개
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          title="우측 속성 패널 접기 (태블릿·넓은 화면용)"
+          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white shrink-0"
         >
-          벽 {project.walls.length}개 · 방공간 {bedroomCount}개(추정) · 가구 {project.furniture.length}개
-        </p>
+          <ChevronRight className="w-4 h-4" />
+        </button>
       </div>
 
       <div className="p-3 space-y-4 flex-1">

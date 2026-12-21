@@ -30,7 +30,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!isResizingSplit) return;
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
       const container = splitContainerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
@@ -39,15 +39,17 @@ export const App: React.FC = () => {
       setSplitPercent(Math.max(15, Math.min(85, pct)));
     };
 
-    const handleMouseUp = () => {
+    const handlePointerUp = () => {
       setIsResizingSplit(false);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [isResizingSplit]);
 
@@ -111,17 +113,17 @@ export const App: React.FC = () => {
             <Canvas2D />
           </section>
 
-          {/* 드래그 가능한 경계선(스플릿 핸들) */}
+          {/* 드래그 가능한 경계선(스플릿 핸들 - 마우스/터치/펜슬 모두 지원) */}
           <div
             role="separator"
             aria-orientation="vertical"
             title="좌우로 드래그해 2D/3D 화면 크기 조절 (더블클릭 시 50:50 초기화)"
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               e.preventDefault();
               setIsResizingSplit(true);
             }}
             onDoubleClick={() => setSplitPercent(50)}
-            className={`w-2 shrink-0 cursor-col-resize flex items-center justify-center transition-colors z-20 ${
+            className={`w-2.5 shrink-0 cursor-col-resize touch-none flex items-center justify-center transition-colors z-20 ${
               isResizingSplit
                 ? 'bg-violet-500'
                 : 'bg-slate-800 hover:bg-violet-500/80'

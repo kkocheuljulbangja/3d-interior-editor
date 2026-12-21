@@ -199,7 +199,7 @@ export const RenderStudioModal: React.FC = () => {
           {/* 메인 뷰어 영역 */}
           <div className={`flex-1 bg-slate-950 flex flex-col gap-3 min-w-0 ${isFullscreen ? 'p-2' : 'p-4'}`}>
             <div
-              className={`relative flex-1 min-h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-black flex items-center justify-center select-none ${
+              className={`relative flex-1 min-h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-black flex items-center justify-center select-none touch-none ${
                 compareMode === 'rendered_only' && showingRendered
                   ? isPanningImg
                     ? 'cursor-grabbing'
@@ -218,20 +218,21 @@ export const RenderStudioModal: React.FC = () => {
                   return next;
                 });
               }}
-              onMouseDown={(e) => {
+              onPointerDown={(e) => {
                 if (compareMode !== 'rendered_only' || !showingRendered || e.button !== 0) return;
                 setIsPanningImg(true);
                 setPanStart({ mx: e.clientX, my: e.clientY, px: pan.x, py: pan.y });
               }}
-              onMouseMove={(e) => {
+              onPointerMove={(e) => {
                 if (!isPanningImg) return;
                 setPan({
                   x: panStart.px + (e.clientX - panStart.mx),
                   y: panStart.py + (e.clientY - panStart.my),
                 });
               }}
-              onMouseUp={() => setIsPanningImg(false)}
-              onMouseLeave={() => setIsPanningImg(false)}
+              onPointerUp={() => setIsPanningImg(false)}
+              onPointerCancel={() => setIsPanningImg(false)}
+              onPointerLeave={() => setIsPanningImg(false)}
             >
               {showingRendered ? (
                 <>
