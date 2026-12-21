@@ -301,7 +301,7 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={loadSampleProject}
-          title="테스트 기준 아파트 샘플 도면 불러오기"
+          title="기본 아파트 샘플 도면 다시 불러오기 (비우기 후 예시 도면 복원용)"
           className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-violet-300"
         >
           <Sparkles className="w-4 h-4" />

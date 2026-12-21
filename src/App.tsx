@@ -6,6 +6,7 @@ import { Canvas2D } from './components/Canvas2D';
 import { Viewport3D } from './components/Viewport3D';
 import { InspectorPanel } from './components/InspectorPanel';
 import { RenderStudioModal } from './components/RenderStudioModal';
+import { GlobalTooltip } from './components/GlobalTooltip';
 import { useFloorPlanStore } from './store/useFloorPlanStore';
 
 export const App: React.FC = () => {
@@ -227,6 +228,9 @@ export const App: React.FC = () => {
 
       {/* 4단계: AI 사진급 실사 렌더링 & 전후 비교 스튜디오 모달 */}
       <RenderStudioModal />
+
+      {/* 전역 빠른 한글 말풍선 툴팁 */}
+      <GlobalTooltip />
 
       {/* 복사·붙여넣기·복제 등 간단한 안내 토스트 */}
       {toastMessage && (

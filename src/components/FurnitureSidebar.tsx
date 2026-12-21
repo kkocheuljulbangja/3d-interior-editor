@@ -191,6 +191,7 @@ export const FurnitureSidebar: React.FC = () => {
                       key={item.category}
                       type="button"
                       onClick={() => addFurniture(item.category)}
+                      title={`클릭하면 '${item.name}'(${item.dimensionsMm.width}×${item.dimensionsMm.depth}×${item.dimensionsMm.height}mm)을 현재 방에 바로 배치해`}
                       className="flex items-center justify-between px-2 py-1.5 rounded-md bg-slate-950/70 hover:bg-violet-600/25 border border-slate-800 hover:border-violet-500/50 text-left transition group"
                     >
                       <div className="flex items-center gap-2 min-w-0">

@@ -901,6 +901,7 @@ export const Canvas2D: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => rotateFurniture(selectedFurnitureItem.id, 90)}
+                  title="선택한 가구·조명을 90° 시계 방향으로 회전 (단축키: R)"
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-lg"
                 >
                   <RotateCw className="w-3.5 h-3.5" /> 90° 회전
@@ -908,6 +909,7 @@ export const Canvas2D: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => toggleFlipFurniture(selectedFurnitureItem.id)}
+                  title="L자 소파·싱크대·책상 등의 좌우 방향을 반전"
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white shadow-lg"
                 >
                   <FlipHorizontal2 className="w-3.5 h-3.5" /> 좌우 반전

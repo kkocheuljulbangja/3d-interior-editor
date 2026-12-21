@@ -1243,6 +1243,7 @@ export const Viewport3D: React.FC = () => {
           <button
             type="button"
             onClick={focusOverviewCamera}
+            title="집 전체를 위에서 내려다보는 3D 조감도 시점으로 이동"
             className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
               cameraMode === 'orbit' && !activeRoomCameraId
                 ? 'bg-violet-600 border-violet-400 text-white'
@@ -1407,6 +1408,7 @@ export const Viewport3D: React.FC = () => {
                 key={room.id}
                 type="button"
                 onClick={() => focusRoomCamera(room.id)}
+                title={`${shortName} 안으로 카메라 시점 바로 이동`}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition border ${
                   isActive
                     ? 'bg-violet-600 border-violet-400 text-white shadow'
