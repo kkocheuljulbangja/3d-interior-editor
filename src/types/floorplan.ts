@@ -179,11 +179,14 @@ export interface AiAnalysisState {
   } | null;
 }
 
+export type RenderQuality = 'draft' | 'final';
+
 export interface RenderHistoryItem {
   id: string;
   createdAt: string;
   styleMemo: string;
   lightingLabel: string;
+  quality: RenderQuality;
   originalSnapshotUrl: string;
   renderedImageUrl: string;
   usedModel: string;

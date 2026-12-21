@@ -12,6 +12,7 @@ import type {
   OpeningType,
   Point2D,
   RenderHistoryItem,
+  RenderQuality,
   SelectionTarget,
   UnderlayState,
   Wall,
@@ -176,7 +177,11 @@ interface FloorPlanStore {
   openRenderStudio: (snapshotUrl: string) => void;
   closeRenderStudio: () => void;
   setActiveRenderId: (id: string | null) => void;
-  runPhotorealRender: (styleMemo: string, pin?: string) => Promise<void>;
+  runPhotorealRender: (
+    styleMemo: string,
+    quality?: RenderQuality,
+    pin?: string
+  ) => Promise<void>;
 }
 
 const cloneProject = (p: FloorPlanProject): FloorPlanProject =>
@@ -1060,12 +1065,54 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
 
   setActiveRenderId: (id) => set({ activeRenderId: id }),
 
-  runPhotorealRender: async (styleMemo, pin) => {
+  runPhotorealRender: async (styleMemo, quality = 'draft', pin) => {
     const state = get();
     const snapshot = state.pendingSnapshotUrl;
     if (!snapshot) return;
 
     set({ isRenderingPhotoreal: true, renderError: null });
+
+    // 테스트 저화질(draft) 모드에서는 입력 스냅샷도 640x360 16:9 JPEG로 경량화해 크레딧 최소화
+    const prepareSnapshot = (srcDataUrl: string, targetQuality: RenderQuality) =>
+      new Promise<{ dataUrl: string; mimeType: string }>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const targetW = targetQuality === 'final' ? 1280 : 640;
+          const targetH = targetQuality === 'final' ? 720 : 360;
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ dataUrl: srcDataUrl, mimeType: 'image/png' });
+            return;
+          }
+          // 16:9 중앙 크롭(cover)으로 비율 맞춤
+          const srcRatio = img.width / Math.max(1, img.height);
+          const dstRatio = targetW / targetH;
+          let sx = 0;
+          let sy = 0;
+          let sw = img.width;
+          let sh = img.height;
+          if (srcRatio > dstRatio) {
+            sw = img.height * dstRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / dstRatio;
+            sy = (img.height - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+          if (targetQuality === 'draft') {
+            resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.78), mimeType: 'image/jpeg' });
+          } else {
+            resolve({ dataUrl: canvas.toDataURL('image/png'), mimeType: 'image/png' });
+          }
+        };
+        img.onerror = () => resolve({ dataUrl: srcDataUrl, mimeType: 'image/png' });
+        img.src = srcDataUrl;
+      });
+
+    const prepared = await prepareSnapshot(snapshot, quality);
 
     const wallMatIds = Array.from(new Set(state.project.walls.map((w) => w.materialId)));
     const floorMatIds = Array.from(new Set(state.project.rooms.map((r) => r.floorMaterialId)));
@@ -1090,7 +1137,9 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         method: 'POST',
         headers,
         body: JSON.stringify({
-          snapshotBase64: snapshot,
+          snapshotBase64: prepared.dataUrl,
+          snapshotMimeType: prepared.mimeType,
+          quality,
           styleMemo,
           wallSummary: wallMatIds.join(', '),
           floorSummary: floorMatIds.join(', '),
@@ -1120,7 +1169,8 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
         }),
         styleMemo: styleMemo || '모던 미니멀 인테리어',
         lightingLabel: lightingLabelMap[state.lightingPreset],
-        originalSnapshotUrl: snapshot,
+        quality,
+        originalSnapshotUrl: prepared.dataUrl,
         renderedImageUrl: data.renderedDataUrl,
         usedModel: data.usedModel || 'gemini-3.1-flash-image',
       };

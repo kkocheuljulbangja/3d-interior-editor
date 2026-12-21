@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
+import type { RenderQuality } from '../types/floorplan';
 
 const STYLE_PRESETS = [
   '화이트 우드 모던 미니멀, 따뜻한 자연채광과 매립 LED 조명',
@@ -39,6 +40,7 @@ export const RenderStudioModal: React.FC = () => {
   } = useFloorPlanStore();
 
   const [styleMemo, setStyleMemo] = useState(STYLE_PRESETS[0]);
+  const [renderQuality, setRenderQuality] = useState<RenderQuality>('draft');
   const [pin, setPin] = useState('');
   const [splitPercent, setSplitPercent] = useState(50);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -369,12 +371,13 @@ export const RenderStudioModal: React.FC = () => {
                       onClick={() =>
                         handleDownload(
                           showingRendered.renderedImageUrl,
-                          `AI_인테리어_실사_${showingRendered.createdAt.replace(/:/g, '')}`
+                          `AI_인테리어_${showingRendered.quality === 'final' ? '16x9_FHD' : '테스트저화질'}_${showingRendered.createdAt.replace(/:/g, '')}`
                         )
                       }
                       className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
                     >
-                      <Download className="w-3.5 h-3.5" /> 실사 PNG 저장
+                      <Download className="w-3.5 h-3.5" />{' '}
+                      {showingRendered.quality === 'final' ? '16:9 Full HD 저장' : '저화질 PNG 저장'}
                     </button>
                   )}
                 </div>
@@ -397,6 +400,9 @@ export const RenderStudioModal: React.FC = () => {
                           alt={`버전 ${renderHistory.length - idx}`}
                           className="w-full h-full object-cover"
                         />
+                        <span className="absolute top-0.5 left-1 px-1 rounded bg-slate-950/85 text-[8px] font-bold text-amber-300">
+                          {item.quality === 'final' ? 'FHD' : '저화질'}
+                        </span>
                         <span className="absolute bottom-0.5 right-1 px-1 rounded bg-slate-950/80 text-[9px] font-mono text-white">
                           v{renderHistory.length - idx}
                         </span>
@@ -477,18 +483,59 @@ export const RenderStudioModal: React.FC = () => {
                 )}
               </div>
 
-              <div className="space-y-2 pt-3 border-t border-slate-800">
+              <div className="space-y-2.5 pt-3 border-t border-slate-800">
+                {/* ★ 렌더링 품질 선택: 저화질 테스트(크레딧 최소화) vs 최종 16:9 Full HD */}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-300 block">
+                    렌더링 해상도 · 품질 (16:9)
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setRenderQuality('draft')}
+                      className={`p-2 rounded-lg border text-left transition ${
+                        renderQuality === 'draft'
+                          ? 'bg-emerald-950/60 border-emerald-400 text-white'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-emerald-300">⚡ 테스트 저화질</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">512px · 크레딧 절약</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRenderQuality('final')}
+                      className={`p-2 rounded-lg border text-left transition ${
+                        renderQuality === 'final'
+                          ? 'bg-fuchsia-950/60 border-fuchsia-400 text-white'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-fuchsia-300">✨ 최종 Full HD</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">16:9 2K 고화질</div>
+                    </button>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   disabled={isRenderingPhotoreal || !pendingSnapshotUrl}
-                  onClick={() => void runPhotorealRender(styleMemo, pin)}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-xs font-bold text-white shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  onClick={() => void runPhotorealRender(styleMemo, renderQuality, pin)}
+                  className={`w-full py-2.5 rounded-xl text-xs font-bold text-white shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-50 ${
+                    renderQuality === 'final'
+                      ? 'bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500'
+                      : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500'
+                  }`}
                 >
                   <Sparkles className="w-4 h-4" />
-                  {isRenderingPhotoreal ? '실사 생성 중...' : 'AI 사진급 실사 렌더링 시작'}
+                  {isRenderingPhotoreal
+                    ? '실사 생성 중...'
+                    : renderQuality === 'final'
+                      ? '최종 16:9 Full HD 렌더링'
+                      : '저화질 테스트 렌더링 (크레딧 절약)'}
                 </button>
                 <p className="text-[10px] text-slate-400 text-center">
-                  결과가 나오면 상단 <b>전체화면 감상</b> 버튼으로 크게 볼 수 있어!
+                  먼저 <b>저화질</b>로 구도·분위기를 확인하고, 마음에 들면 <b>최종 Full HD</b>로 뽑아봐!
                 </p>
               </div>
             </div>

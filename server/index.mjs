@@ -514,6 +514,8 @@ app.post('/api/render-photoreal', async (req, res) => {
 
     const {
       snapshotBase64,
+      snapshotMimeType,
+      quality,
       styleMemo,
       wallSummary,
       floorSummary,
@@ -530,6 +532,13 @@ app.post('/api/render-photoreal', async (req, res) => {
         message: '3D 화면 스냅샷이 비어 있어. 다시 시도해 줘.',
       });
     }
+
+    const renderQuality = quality === 'final' ? 'final' : 'draft';
+    const imageSize = renderQuality === 'final' ? '2K' : '512px';
+    const inputMime =
+      snapshotMimeType === 'image/jpeg' || snapshotBase64.startsWith('data:image/jpeg')
+        ? 'image/jpeg'
+        : 'image/png';
 
     const cleanBase64 = snapshotBase64.includes(',')
       ? snapshotBase64.split(',')[1]
@@ -604,7 +613,7 @@ Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan
                 { text: renderPrompt },
                 {
                   inlineData: {
-                    mimeType: 'image/png',
+                    mimeType: inputMime,
                     data: cleanBase64,
                   },
                 },
@@ -613,6 +622,10 @@ Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan
           ],
           generationConfig: {
             responseModalities: ['IMAGE', 'TEXT'],
+            imageConfig: {
+              aspectRatio: '16:9',
+              imageSize,
+            },
           },
         }),
       });
@@ -648,6 +661,8 @@ Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan
     return res.json({
       renderedDataUrl,
       usedModel,
+      quality: renderQuality,
+      imageSize,
       dailyRenderLimit: updatedQuota.limit,
       dailyRenderRemaining: updatedQuota.remaining,
     });
