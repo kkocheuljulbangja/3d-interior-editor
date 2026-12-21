@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   MousePointer2,
   Eraser,
@@ -17,9 +17,11 @@ import {
   Magnet,
   Wand2,
   RotateCcw,
+  HelpCircle,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { EditorTool, FloorPlanProject } from '../types/floorplan';
+import { HelpGuideModal } from './HelpGuideModal';
 
 const TOOLS: Array<{
   id: EditorTool;
@@ -61,6 +63,7 @@ export const TopToolbar: React.FC = () => {
   const aiImageInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const handleAiFloorplanUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -327,7 +330,19 @@ export const TopToolbar: React.FC = () => {
           <Trash2 className="w-3.5 h-3.5" />
           <span>비우기</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          title="전체 기능 및 단축키 사용 설명서 보기"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-violet-950/80 hover:bg-violet-600 border border-violet-400/50 text-xs font-bold text-violet-200 hover:text-white whitespace-nowrap shrink-0 transition"
+        >
+          <HelpCircle className="w-3.5 h-3.5" />
+          <span>설명서</span>
+        </button>
       </div>
+
+      <HelpGuideModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </header>
   );
 };
