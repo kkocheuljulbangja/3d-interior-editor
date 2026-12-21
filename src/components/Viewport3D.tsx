@@ -676,6 +676,7 @@ export const Viewport3D: React.FC = () => {
     cameraMode,
     activeRoomCameraId,
     focalLengthMm,
+    liveCameraPose,
     setSelection,
     deleteWall,
     deleteOpening,
@@ -688,6 +689,7 @@ export const Viewport3D: React.FC = () => {
     focusRoomCamera,
     setCameraMode,
     setFocalLengthMm,
+    setManualCameraPose,
     openRenderStudio,
   } = useFloorPlanStore();
 
@@ -816,6 +818,41 @@ export const Viewport3D: React.FC = () => {
     ];
   }, [project.walls]);
 
+  // 시선 높이 세로 드래그 바 (바닥 100mm ~ 2000mm)
+  const heightTrackRef = useRef<HTMLDivElement>(null);
+  const [isDraggingHeight, setIsDraggingHeight] = useState(false);
+
+  const applyHeightFromClientY = (clientY: number) => {
+    const track = heightTrackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+    const nextZ = Math.round((100 + ratio * 1900) / 20) * 20; // 100mm ~ 2000mm (20mm 단위)
+    const deltaZ = nextZ - liveCameraPose.position.z;
+    setManualCameraPose(
+      {
+        position: { z: nextZ },
+        target: { z: Math.max(0, Math.min(2500, liveCameraPose.target.z + deltaZ)) },
+      },
+      true
+    );
+  };
+
+  useEffect(() => {
+    if (!isDraggingHeight) return;
+    const onMove = (e: PointerEvent) => applyHeightFromClientY(e.clientY);
+    const onUp = () => setIsDraggingHeight(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [isDraggingHeight, liveCameraPose]);
+
+  const clampedEyeMm = Math.max(100, Math.min(2000, liveCameraPose.position.z));
+  const eyeHeightPct = ((clampedEyeMm - 100) / 1900) * 100;
+
   return (
     <div ref={canvasContainerRef} className="relative w-full h-full bg-slate-900">
       {/* 상단 3D 상태 배지 & 렌즈 초점거리(12mm/16mm 광각 등) + 시점 모드 전환 */}
@@ -894,6 +931,47 @@ export const Viewport3D: React.FC = () => {
           >
             <Camera className="w-3.5 h-3.5" /> AI 실사 렌더링
           </button>
+        </div>
+      </div>
+
+      {/* ★ 3D 화면 왼쪽: 시선 높이 세로 드래그 바 (바닥 0.1m ~ 2.0m) */}
+      <div
+        className="absolute bottom-[178px] left-3 z-20 bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 py-2.5 shadow-xl select-none flex flex-col items-center gap-1.5"
+        title="마우스로 위아래 드래그해 바닥(0.1m)부터 2.0m까지 시선 높이 조절"
+      >
+        <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
+        <span className="text-[11px] font-mono font-bold text-white leading-none">
+          {(clampedEyeMm / 1000).toFixed(2)}m
+        </span>
+        <div className="flex items-center gap-1.5 py-1">
+          <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+            <span>2.0m</span>
+            <span>1.5m</span>
+            <span>1.0m</span>
+            <span>0.5m</span>
+            <span>바닥</span>
+          </div>
+          <div
+            ref={heightTrackRef}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDraggingHeight(true);
+              applyHeightFromClientY(e.clientY);
+            }}
+            className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize flex justify-center"
+          >
+            {/* 채워진 높이 막대 */}
+            <div
+              className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
+              style={{ height: `${eyeHeightPct}%` }}
+            />
+            {/* 드래그 손잡이 */}
+            <div
+              className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
+              style={{ bottom: `${eyeHeightPct}%` }}
+            />
+          </div>
         </div>
       </div>
 
