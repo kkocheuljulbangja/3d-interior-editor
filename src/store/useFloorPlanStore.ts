@@ -28,6 +28,8 @@ import type { LightingPreset } from '../data/materialCatalog';
 
 export type CameraMode = 'orbit' | 'eye_level';
 
+export type ViewLayoutMode = 'split' | '2d' | '3d';
+
 export type FurnitureAlignMode =
   | 'left'
   | 'centerX'
@@ -208,6 +210,19 @@ interface FloorPlanStore {
   activeRenderId: string | null;
   viewResetTick: number;
   panelResetTick: number;
+  /** 화면 표시 모드: 'split'(2D+3D 반반) | '2d'(2D 전체) | '3d'(3D 전체) */
+  viewLayout: ViewLayoutMode;
+  /** 좌측 가구 사이드바 열림 여부 */
+  leftSidebarOpen: boolean;
+  /** 우측 속성 사이드바 열림 여부 */
+  rightSidebarOpen: boolean;
+  /** 3D 뷰포트 위 플로팅 조작판(시선·타겟 높이, WASD, 방별 시점, AI 버튼) 표시 여부 */
+  show3DHud: boolean;
+  setViewLayout: (mode: ViewLayoutMode) => void;
+  setLeftSidebarOpen: (open: boolean) => void;
+  setRightSidebarOpen: (open: boolean) => void;
+  toggleFocusMode: () => void;
+  toggleShow3DHud: () => void;
   aiCommandBusy: boolean;
   aiCommandReply: string | null;
   aiCommandError: string | null;
@@ -269,6 +284,10 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
   activeRenderId: null,
   viewResetTick: 0,
   panelResetTick: 0,
+  viewLayout: 'split',
+  leftSidebarOpen: true,
+  rightSidebarOpen: true,
+  show3DHud: true,
   aiCommandBusy: false,
   aiCommandReply: null,
   aiCommandError: null,
@@ -1721,11 +1740,35 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     }
   },
 
+  setViewLayout: (mode) => set({ viewLayout: mode }),
+  setLeftSidebarOpen: (open) => set({ leftSidebarOpen: open }),
+  setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
+  toggleFocusMode: () =>
+    set((s) => {
+      const anyOpen = s.leftSidebarOpen || s.rightSidebarOpen;
+      return {
+        leftSidebarOpen: !anyOpen,
+        rightSidebarOpen: !anyOpen,
+        toastMessage: anyOpen
+          ? '넓게 보기(집중 모드) 켜짐! 양쪽 패널을 접었어'
+          : '양쪽 패널을 다시 펼쳤어!',
+      };
+    }),
+  toggleShow3DHud: () =>
+    set((s) => ({
+      show3DHud: !s.show3DHud,
+      toastMessage: !s.show3DHud
+        ? '3D 조작판 표시 켜짐 (단축키 H)'
+        : '3D 조작판 숨김! 화면을 탁 트이게 볼 수 있어 (단축키 H)',
+    })),
+
   triggerViewReset: () => {
     get().focusOverviewCamera();
     set((s) => ({
       viewResetTick: s.viewResetTick + 1,
       panelResetTick: s.panelResetTick + 1,
+      viewLayout: 'split',
+      show3DHud: true,
     }));
   },
 

@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Camera, Compass, Eye, Layers, RectangleHorizontal, RotateCcw } from 'lucide-react';
+import { Camera, Compass, Eye, EyeOff, Layers, RectangleHorizontal, RotateCcw } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import { getPresetForOpening } from '../data/openingCatalog';
 import {
@@ -677,26 +677,24 @@ const CameraHeightSliders: React.FC = React.memo(() => {
   const targetHeightPct = (clampedTargetMm / 2300) * 100;
 
   return (
-    <div className="absolute bottom-[188px] left-3 z-20 flex items-stretch gap-2 select-none pointer-events-none">
-      {/* 1) 시선 높이 슬라이더 (드래그 이동 가능) */}
+    <div className="absolute bottom-[154px] left-2.5 z-20 flex items-stretch gap-1.5 select-none pointer-events-none">
+      {/* 1) 시선 높이 슬라이더 (컴팩트 사이즈 · 드래그 이동 가능) */}
       <DraggablePanel
         handleTitle="상단 손잡이를 끌어서 '시선 높이' 패널 위치를 자유롭게 옮겨봐"
-        className="pointer-events-auto bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 pb-2.5 pt-1 shadow-xl items-center gap-1"
+        className="pointer-events-auto bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2 pb-2 pt-0.5 shadow-xl items-center gap-0.5"
       >
         <div
-          className="flex flex-col items-center gap-1.5"
+          className="flex flex-col items-center gap-1"
           title="마우스로 위아래 드래그해 카메라 시선 높이(0.1m~2.0m) 조절"
         >
-          <span className="text-[10px] font-bold text-sky-300 leading-none">시선 높이</span>
-          <span className="text-[11px] font-mono font-bold text-white leading-none">
+          <span className="text-[9px] font-bold text-sky-300 leading-none">시선 높이</span>
+          <span className="text-[10px] font-mono font-bold text-white leading-none">
             {(clampedEyeMm / 1000).toFixed(2)}m
           </span>
-          <div className="flex items-center gap-1.5 py-1">
-            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+          <div className="flex items-center gap-1 py-0.5">
+            <div className="flex flex-col justify-between h-24 text-[8px] font-mono text-slate-400 leading-none">
               <span>2.0m</span>
-              <span>1.5m</span>
               <span>1.0m</span>
-              <span>0.5m</span>
               <span>바닥</span>
             </div>
             <div
@@ -707,14 +705,14 @@ const CameraHeightSliders: React.FC = React.memo(() => {
                 setDraggingSlider('eye');
                 applyEyeHeightFromClientY(e.clientY);
               }}
-              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+              className="relative w-4 h-24 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
             >
               <div
                 className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-sky-600/70 to-emerald-400/80 pointer-events-none"
                 style={{ height: `${eyeHeightPct}%` }}
               />
               <div
-                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
+                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-sky-500 shadow-md pointer-events-none"
                 style={{ bottom: `${eyeHeightPct}%` }}
               />
             </div>
@@ -722,25 +720,23 @@ const CameraHeightSliders: React.FC = React.memo(() => {
         </div>
       </DraggablePanel>
 
-      {/* 2) 타겟 높이 슬라이더 (드래그 이동 가능) */}
+      {/* 2) 타겟 높이 슬라이더 (컴팩트 사이즈 · 드래그 이동 가능) */}
       <DraggablePanel
         handleTitle="상단 손잡이를 끌어서 '타겟 높이' 패널 위치를 자유롭게 옮겨봐"
-        className="pointer-events-auto bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2.5 pb-2.5 pt-1 shadow-xl items-center gap-1"
+        className="pointer-events-auto bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2 pb-2 pt-0.5 shadow-xl items-center gap-0.5"
       >
         <div
-          className="flex flex-col items-center gap-1.5"
+          className="flex flex-col items-center gap-1"
           title="마우스로 위아래 드래그해 카메라가 바라보는 타겟 높이(0.0m~2.3m) 조절"
         >
-          <span className="text-[10px] font-bold text-amber-300 leading-none">타겟 높이</span>
-          <span className="text-[11px] font-mono font-bold text-white leading-none">
+          <span className="text-[9px] font-bold text-amber-300 leading-none">타겟 높이</span>
+          <span className="text-[10px] font-mono font-bold text-white leading-none">
             {(clampedTargetMm / 1000).toFixed(2)}m
           </span>
-          <div className="flex items-center gap-1.5 py-1">
-            <div className="flex flex-col justify-between h-36 text-[9px] font-mono text-slate-400 leading-none">
+          <div className="flex items-center gap-1 py-0.5">
+            <div className="flex flex-col justify-between h-24 text-[8px] font-mono text-slate-400 leading-none">
               <span>2.3m</span>
-              <span>1.7m</span>
               <span>1.2m</span>
-              <span>0.6m</span>
               <span>바닥</span>
             </div>
             <div
@@ -751,14 +747,14 @@ const CameraHeightSliders: React.FC = React.memo(() => {
                 setDraggingSlider('target');
                 applyTargetHeightFromClientY(e.clientY);
               }}
-              className="relative w-5 h-36 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
+              className="relative w-4 h-24 rounded-full bg-slate-900 border border-slate-700 cursor-ns-resize touch-none flex justify-center"
             >
               <div
                 className="absolute bottom-0 left-0 right-0 rounded-full bg-gradient-to-t from-amber-600/70 to-yellow-400/80 pointer-events-none"
                 style={{ height: `${targetHeightPct}%` }}
               />
               <div
-                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
+                className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-amber-500 shadow-md pointer-events-none"
                 style={{ bottom: `${targetHeightPct}%` }}
               />
             </div>
@@ -1042,6 +1038,7 @@ export const Viewport3D: React.FC = () => {
   const activeRoomCameraId = useFloorPlanStore((s) => s.activeRoomCameraId);
   const focalLengthMm = useFloorPlanStore((s) => s.focalLengthMm);
   const viewportAspect16x9 = useFloorPlanStore((s) => s.viewportAspect16x9);
+  const show3DHud = useFloorPlanStore((s) => s.show3DHud);
   const setSelection = useFloorPlanStore((s) => s.setSelection);
   const deleteWall = useFloorPlanStore((s) => s.deleteWall);
   const deleteOpening = useFloorPlanStore((s) => s.deleteOpening);
@@ -1055,6 +1052,7 @@ export const Viewport3D: React.FC = () => {
   const setCameraMode = useFloorPlanStore((s) => s.setCameraMode);
   const setFocalLengthMm = useFloorPlanStore((s) => s.setFocalLengthMm);
   const toggleViewportAspect16x9 = useFloorPlanStore((s) => s.toggleViewportAspect16x9);
+  const toggleShow3DHud = useFloorPlanStore((s) => s.toggleShow3DHud);
   const triggerPanelReset = useFloorPlanStore((s) => s.triggerPanelReset);
   const openRenderStudio = useFloorPlanStore((s) => s.openRenderStudio);
 
@@ -1306,8 +1304,22 @@ export const Viewport3D: React.FC = () => {
 
           <button
             type="button"
+            onClick={toggleShow3DHud}
+            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold border transition ${
+              !show3DHud
+                ? 'bg-emerald-600/85 border-emerald-300 text-white shadow'
+                : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+            title="시선·타겟 높이, WASD, 방별 시점, AI 버튼을 한 번에 숨기거나 다시 표시 (단축키: H)"
+          >
+            {show3DHud ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            <span>{show3DHud ? '조작판 숨김' : '조작판 표시'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={triggerPanelReset}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold border bg-slate-900/90 border-slate-700 text-sky-300 hover:bg-slate-800 hover:text-white transition"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold border bg-slate-900/90 border-slate-700 text-sky-300 hover:bg-slate-800 hover:text-white transition"
             title="마우스로 옮겨둔 시선·타겟 높이, WASD, 방별 시점, AI 수정창을 원래 위치로 한 번에 되돌려"
           >
             <RotateCcw className="w-3.5 h-3.5" /> 위치 초기화
@@ -1327,18 +1339,19 @@ export const Viewport3D: React.FC = () => {
       {/* ★ 16:9 렌더링 구도 틀 (세이프 프레임) 오버레이 */}
       {viewportAspect16x9 && <SafeFrame16x9Overlay containerRef={canvasContainerRef} />}
 
-      {/* ★ 3D 화면 왼쪽: 시선 높이(0.1~2.0m) + 타겟 높이(0.0~2.3m) 나란히 세로 드래그 바 (독립 구독 컴포넌트) */}
-      <CameraHeightSliders />
+      {/* ★ 3D 화면 왼쪽: 시선 높이 + 타겟 높이 (조작판 표시 모드일 때만 렌더링) */}
+      {show3DHud && <CameraHeightSliders />}
 
-      {/* ★ 3D 화면 왼쪽 하단: WASD + 방향키 전후좌우 이동 키패드 (드래그 이동 가능) */}
+      {/* ★ 3D 화면 왼쪽 하단: WASD + 방향키 전후좌우 이동 키패드 (컴팩트 사이즈 · 드래그 이동 가능) */}
+      {show3DHud && (
       <DraggablePanel
         handleTitle="상단 손잡이를 끌어서 WASD 이동 키패드 위치를 자유롭게 옮겨봐"
-        className="absolute bottom-14 left-3 z-20 bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-2 pb-2 pt-1 shadow-xl select-none"
+        className="absolute bottom-14 left-2.5 z-20 bg-slate-950/85 backdrop-blur-sm border border-slate-700/80 rounded-xl px-1.5 pb-1.5 pt-0.5 shadow-xl select-none"
       >
         <div
           title="키보드 WASD / 방향키 또는 버튼을 꾹 눌러 현재 각도 그대로 전후좌우 이동"
         >
-          <div className="grid grid-cols-3 gap-1 w-[132px]">
+          <div className="grid grid-cols-3 gap-1 w-[108px]">
           <div />
           <button
             type="button"
@@ -1348,14 +1361,14 @@ export const Viewport3D: React.FC = () => {
             }}
             onPointerUp={() => setMoveDir('forward', false)}
             onPointerLeave={() => setMoveDir('forward', false)}
-            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+            className={`h-8 rounded-md border flex flex-col items-center justify-center leading-none transition ${
               activeKeys.forward
                 ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
                 : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
             }`}
           >
-            <span className="text-[10px]">▲</span>
-            <span className="text-xs font-bold mt-0.5">W</span>
+            <span className="text-[8px]">▲</span>
+            <span className="text-[10px] font-bold">W</span>
           </button>
           <div />
 
@@ -1367,14 +1380,14 @@ export const Viewport3D: React.FC = () => {
             }}
             onPointerUp={() => setMoveDir('left', false)}
             onPointerLeave={() => setMoveDir('left', false)}
-            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+            className={`h-8 rounded-md border flex flex-col items-center justify-center leading-none transition ${
               activeKeys.left
                 ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
                 : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
             }`}
           >
-            <span className="text-[10px]">◀</span>
-            <span className="text-xs font-bold mt-0.5">A</span>
+            <span className="text-[8px]">◀</span>
+            <span className="text-[10px] font-bold">A</span>
           </button>
 
           <button
@@ -1385,14 +1398,14 @@ export const Viewport3D: React.FC = () => {
             }}
             onPointerUp={() => setMoveDir('backward', false)}
             onPointerLeave={() => setMoveDir('backward', false)}
-            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+            className={`h-8 rounded-md border flex flex-col items-center justify-center leading-none transition ${
               activeKeys.backward
                 ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
                 : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
             }`}
           >
-            <span className="text-xs font-bold">S</span>
-            <span className="text-[10px] mt-0.5">▼</span>
+            <span className="text-[10px] font-bold">S</span>
+            <span className="text-[8px]">▼</span>
           </button>
 
           <button
@@ -1403,24 +1416,25 @@ export const Viewport3D: React.FC = () => {
             }}
             onPointerUp={() => setMoveDir('right', false)}
             onPointerLeave={() => setMoveDir('right', false)}
-            className={`h-10 rounded-lg border flex flex-col items-center justify-center leading-none transition ${
+            className={`h-8 rounded-md border flex flex-col items-center justify-center leading-none transition ${
               activeKeys.right
                 ? 'bg-violet-600 border-violet-300 text-white scale-95 shadow'
                 : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
             }`}
           >
-            <span className="text-[10px]">▶</span>
-            <span className="text-xs font-bold mt-0.5">D</span>
+            <span className="text-[8px]">▶</span>
+            <span className="text-[10px] font-bold">D</span>
           </button>
         </div>
-        <div className="text-[9px] text-slate-400 text-center mt-1">
-          WASD · 방향키 이동
+        <div className="text-[8px] text-slate-400 text-center mt-0.5">
+          WASD 이동
         </div>
         </div>
       </DraggablePanel>
+      )}
 
       {/* 하단 방별 원클릭 시점 이동 바 (좌측 손잡이로 드래그 이동 가능) */}
-      {project.rooms.length > 0 && (
+      {show3DHud && project.rooms.length > 0 && (
         <DraggablePanel
           handlePosition="left"
           handleTitle="왼쪽 손잡이를 끌어서 '방별 시점' 바 위치를 자유롭게 옮겨봐"

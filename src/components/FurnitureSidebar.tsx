@@ -23,7 +23,6 @@ const GROUPS: Array<
 const SLOTS: LayoutSlotKey[] = ['A', 'B', 'C'];
 
 export const FurnitureSidebar: React.FC = () => {
-  const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   // 기본은 '거실·침실'만 열리고 나머지는 접혀 있어 6개 카테고리가 한눈에 보임
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -45,17 +44,19 @@ export const FurnitureSidebar: React.FC = () => {
     project,
     layoutSlots,
     activeSlot,
+    leftSidebarOpen,
+    setLeftSidebarOpen,
     addFurniture,
     saveLayoutSlot,
     loadLayoutSlot,
   } = useFloorPlanStore();
 
-  if (collapsed) {
+  if (!leftSidebarOpen) {
     return (
-      <aside className="w-10 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-3 gap-3 shrink-0 select-none">
+      <aside className="w-9 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-2.5 gap-3 shrink-0 select-none">
         <button
           type="button"
-          onClick={() => setCollapsed(false)}
+          onClick={() => setLeftSidebarOpen(true)}
           title="가구 라이브러리 펼치기"
           className="p-1.5 rounded-md bg-slate-800 hover:bg-violet-600 text-slate-200"
         >
@@ -70,7 +71,7 @@ export const FurnitureSidebar: React.FC = () => {
   }
 
   return (
-    <aside className="w-52 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 select-none overflow-hidden">
+    <aside className="w-48 2xl:w-52 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 select-none overflow-hidden">
       {/* 헤더 */}
       <div className="p-2.5 border-b border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-1.5">
@@ -81,7 +82,7 @@ export const FurnitureSidebar: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={() => setCollapsed(true)}
+          onClick={() => setLeftSidebarOpen(false)}
           title="가구 패널 접기"
           className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white"
         >

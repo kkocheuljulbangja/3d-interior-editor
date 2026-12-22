@@ -21,6 +21,8 @@ export const AiCommandBar: React.FC = () => {
   const aiCommandError = useFloorPlanStore((s) => s.aiCommandError);
   const panelResetTick = useFloorPlanStore((s) => s.panelResetTick);
   const viewResetTick = useFloorPlanStore((s) => s.viewResetTick);
+  const show3DHud = useFloorPlanStore((s) => s.show3DHud);
+  const rightSidebarOpen = useFloorPlanStore((s) => s.rightSidebarOpen);
   const runAiEditCommand = useFloorPlanStore((s) => s.runAiEditCommand);
   const clearAiCommandStatus = useFloorPlanStore((s) => s.clearAiCommandStatus);
   const undo = useFloorPlanStore((s) => s.undo);
@@ -71,6 +73,7 @@ export const AiCommandBar: React.FC = () => {
   };
 
   if (!open) {
+    if (!show3DHud) return null;
     return (
       <button
         type="button"
@@ -81,9 +84,11 @@ export const AiCommandBar: React.FC = () => {
           setOpen(true);
         }}
         title="클릭: AI 말로 수정 명령창 열기 · 마우스로 끌기: 버튼 위치 자유 이동"
-        className="fixed bottom-16 right-[316px] z-30 flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-xs font-bold text-white shadow-2xl border border-violet-300/50 cursor-grab active:cursor-grabbing touch-none select-none"
+        className={`fixed bottom-16 z-30 flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-xs font-bold text-white shadow-2xl border border-violet-300/50 cursor-grab active:cursor-grabbing touch-none select-none ${
+          rightSidebarOpen ? 'right-[272px] 2xl:right-[304px]' : 'right-12'
+        }`}
       >
-        <Sparkles className="w-4 h-4" />
+        <Sparkles className="w-3.5 h-3.5" />
         <span>AI 말로 수정</span>
       </button>
     );

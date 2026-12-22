@@ -78,10 +78,11 @@ export const InspectorPanel: React.FC = () => {
     toggleFlipFurniture,
     duplicateFurniture,
     deleteFurniture,
+    rightSidebarOpen,
+    setRightSidebarOpen,
   } = useFloorPlanStore();
 
   const [materialHint, setMaterialHint] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
 
   const selectedWall =
     selection?.type === 'wall'
@@ -126,12 +127,12 @@ export const InspectorPanel: React.FC = () => {
       ? `방공간 ${bedroomCount}개 (${bedroomRooms.map((r) => r.name.replace(/\s*\(추정\)/g, '')).join(', ')}) / 전체 구획 ${project.rooms.length}개`
       : `전체 구획 ${project.rooms.length}개 (거실·주방·욕실 등 포함)`;
 
-  if (collapsed) {
+  if (!rightSidebarOpen) {
     return (
-      <aside className="w-10 bg-slate-900 border-l border-slate-800 flex flex-col items-center py-3 gap-3 shrink-0 select-none">
+      <aside className="w-9 bg-slate-900 border-l border-slate-800 flex flex-col items-center py-2.5 gap-3 shrink-0 select-none">
         <button
           type="button"
-          onClick={() => setCollapsed(false)}
+          onClick={() => setRightSidebarOpen(true)}
           title="속성·마감재·카메라 패널 펼치기"
           className="p-1.5 rounded-md bg-slate-800 hover:bg-violet-600 text-slate-200"
         >
@@ -146,8 +147,8 @@ export const InspectorPanel: React.FC = () => {
   }
 
   return (
-    <aside className="w-72 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 overflow-y-auto">
-      <div className="p-3 border-b border-slate-800 flex items-start justify-between gap-2">
+    <aside className="w-64 2xl:w-72 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 overflow-y-auto">
+      <div className="p-2.5 border-b border-slate-800 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-xs font-bold text-slate-200 tracking-wide">속성 및 치수 입력</h2>
           <p
@@ -159,8 +160,8 @@ export const InspectorPanel: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={() => setCollapsed(true)}
-          title="우측 속성 패널 접기 (태블릿·넓은 화면용)"
+          onClick={() => setRightSidebarOpen(false)}
+          title="우측 속성 패널 접기 (FHD·태블릿 넓은 화면용)"
           className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white shrink-0"
         >
           <ChevronRight className="w-4 h-4" />

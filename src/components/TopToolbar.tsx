@@ -18,6 +18,8 @@ import {
   Wand2,
   RotateCcw,
   HelpCircle,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { EditorTool, FloorPlanProject } from '../types/floorplan';
@@ -56,9 +58,15 @@ export const TopToolbar: React.FC = () => {
     loadSampleProject,
     resetEmptyProject,
     triggerViewReset,
+    viewLayout,
+    leftSidebarOpen,
+    rightSidebarOpen,
+    setViewLayout,
+    toggleFocusMode,
     undo,
     redo,
   } = useFloorPlanStore();
+  const isFocusMode = !leftSidebarOpen && !rightSidebarOpen;
 
   const aiImageInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -137,14 +145,14 @@ export const TopToolbar: React.FC = () => {
   };
 
   return (
-    <header className="h-14 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between gap-2 shrink-0 select-none overflow-x-auto">
-      {/* 좌측: 앱 타이틀 & 프로젝트명 & 천장고 */}
-      <div className="flex items-center gap-2 shrink-0">
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-violet-600 flex items-center justify-center font-bold text-sm text-white shadow">
+    <header className="h-12 bg-slate-900 border-b border-slate-800 px-2.5 flex items-center justify-between gap-1.5 shrink-0 select-none overflow-x-auto">
+      {/* 좌측: 앱 타이틀 & 프로젝트명 & 천장고 & 화면 모드 전환 */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-violet-600 flex items-center justify-center font-bold text-xs text-white shadow">
             3D
           </div>
-          <div className="leading-tight hidden xl:block">
+          <div className="leading-tight hidden 2xl:block">
             <div className="text-xs font-bold text-slate-100">3D 인테리어 에디터</div>
             <div className="text-[10px] text-fuchsia-300">4단계 · AI 실사 렌더링</div>
           </div>
@@ -154,12 +162,15 @@ export const TopToolbar: React.FC = () => {
           type="text"
           value={project.meta.name}
           onChange={(e) => setProjectName(e.target.value)}
-          className="bg-slate-800/80 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-100 w-32 focus:outline-none focus:border-violet-500"
+          className="bg-slate-800/80 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-100 w-24 xl:w-32 focus:outline-none focus:border-violet-500"
           title="프로젝트 이름"
         />
 
-        <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 rounded-md px-2 py-1 shrink-0">
-          <span className="text-[11px] text-slate-400">천장고</span>
+        <div
+          className="flex items-center gap-1 bg-slate-800/80 border border-slate-700 rounded-md px-1.5 py-1 shrink-0"
+          title="집 전체 천장 높이(mm) 설정"
+        >
+          <span className="text-[10px] text-slate-400">천장</span>
           <input
             type="number"
             min={1800}
@@ -167,10 +178,57 @@ export const TopToolbar: React.FC = () => {
             step={50}
             value={project.meta.ceilingHeightMm}
             onChange={(e) => setCeilingHeightMm(Number(e.target.value))}
-            className="w-16 bg-transparent text-xs text-right font-mono text-amber-300 focus:outline-none"
+            className="w-12 bg-transparent text-xs text-right font-mono text-amber-300 focus:outline-none"
           />
-          <span className="text-[11px] text-slate-400">mm</span>
+          <span className="text-[10px] text-slate-400">mm</span>
         </div>
+
+        {/* FHD·노트북용 화면 모드 원클릭 전환 (2D만 / 반반 / 3D만) + 넓게 보기 */}
+        <div className="flex items-center bg-slate-950/80 border border-slate-800 rounded-md p-0.5 gap-0.5 shrink-0">
+          {(
+            [
+              ['2d', '2D만', '2D 평면도만 화면 가득 넓게 보기'],
+              ['split', '반반', '2D 평면도와 3D 모델하우스 함께 보기'],
+              ['3d', '3D만', '3D 모델하우스만 화면 가득 넓게 보기'],
+            ] as const
+          ).map(([mode, label, hint]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setViewLayout(mode)}
+              title={hint}
+              className={`px-2 py-1 rounded text-[11px] font-bold transition whitespace-nowrap ${
+                viewLayout === mode
+                  ? 'bg-sky-600 text-white shadow'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={toggleFocusMode}
+          title={
+            isFocusMode
+              ? '접어둔 좌측 가구창과 우측 속성창을 다시 펼치기'
+              : '좌측 가구창과 우측 속성창을 한 번에 접어 작업 화면을 최대한 넓게 보기'
+          }
+          className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border transition whitespace-nowrap shrink-0 ${
+            isFocusMode
+              ? 'bg-emerald-600/80 border-emerald-400 text-white shadow'
+              : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+          }`}
+        >
+          {isFocusMode ? (
+            <Minimize2 className="w-3.5 h-3.5" />
+          ) : (
+            <Maximize2 className="w-3.5 h-3.5" />
+          )}
+          <span>{isFocusMode ? '패널 펼침' : '넓게 보기'}</span>
+        </button>
       </div>
 
       {/* 중앙: 편집 도구 */}

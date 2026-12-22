@@ -14,6 +14,7 @@ export const App: React.FC = () => {
   const {
     ai,
     viewResetTick,
+    viewLayout,
     toastMessage,
     clearToast,
     checkAiServerHealth,
@@ -23,6 +24,7 @@ export const App: React.FC = () => {
     copySelectedFurniture,
     pasteFurniture,
     duplicateSelectedFurniture,
+    toggleShow3DHud,
   } = useFloorPlanStore();
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
@@ -33,13 +35,19 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [toastMessage, clearToast]);
 
-  // 전역 단축키: Ctrl+Z(되돌리기), Ctrl+Y(다시 실행), Ctrl+C(복사), Ctrl+V(붙여넣기), Ctrl+D(즉시 복제)
+  // 전역 단축키: Ctrl+Z(되돌리기), Ctrl+Y(다시 실행), Ctrl+C(복사), Ctrl+V(붙여넣기), Ctrl+D(즉시 복제), H(3D 조작판 숨김/표시)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (!(e.ctrlKey || e.metaKey)) return;
       const k = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey)) {
+        if (k === 'h' && !e.altKey) {
+          e.preventDefault();
+          toggleShow3DHud();
+        }
+        return;
+      }
       if (k === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
@@ -62,7 +70,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo, copySelectedFurniture, pasteFurniture, duplicateSelectedFurniture]);
+  }, [undo, redo, copySelectedFurniture, pasteFurniture, duplicateSelectedFurniture, toggleShow3DHud]);
 
   // 2D / 3D 화면 분할 비율 (기본 50%, 15% ~ 85% 조절 가능)
   const [splitPercent, setSplitPercent] = useState(50);
@@ -155,39 +163,49 @@ export const App: React.FC = () => {
         {/* 최좌측: 3단계 가구·욕실 라이브러리 & 안 A/B/C 비교 */}
         <FurnitureSidebar />
 
-        {/* 중앙: 2D 평면도 <-> 3D 모델하우스 가변 분할 영역 */}
+        {/* 중앙: 2D 평면도 <-> 3D 모델하우스 가변 분할 (또는 2D만 / 3D만 전체 보기) */}
         <div ref={splitContainerRef} className="flex-1 flex min-w-0 min-h-0">
           {/* 좌측: 2D 도면 편집기 */}
-          <section
-            style={{ width: `${splitPercent}%` }}
-            className="h-full min-w-0 shrink-0"
-          >
-            <Canvas2D />
-          </section>
+          {viewLayout !== '3d' && (
+            <section
+              style={viewLayout === 'split' ? { width: `${splitPercent}%` } : undefined}
+              className={
+                viewLayout === '2d'
+                  ? 'flex-1 h-full min-w-0'
+                  : 'h-full min-w-0 shrink-0'
+              }
+            >
+              <Canvas2D />
+            </section>
+          )}
 
-          {/* 드래그 가능한 경계선(스플릿 핸들 - 마우스/터치/펜슬 모두 지원) */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            title="좌우로 드래그해 2D/3D 화면 크기 조절 (더블클릭 시 50:50 초기화)"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              setIsResizingSplit(true);
-            }}
-            onDoubleClick={() => setSplitPercent(50)}
-            className={`w-2.5 shrink-0 cursor-col-resize touch-none flex items-center justify-center transition-colors z-20 ${
-              isResizingSplit
-                ? 'bg-violet-500'
-                : 'bg-slate-800 hover:bg-violet-500/80'
-            }`}
-          >
-            <div className="w-0.5 h-10 rounded-full bg-slate-400/80 pointer-events-none" />
-          </div>
+          {/* 드래그 가능한 경계선(스플릿 핸들 - 반반 모드에서만 표시) */}
+          {viewLayout === 'split' && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              title="좌우로 드래그해 2D/3D 화면 크기 조절 (더블클릭 시 50:50 초기화)"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                setIsResizingSplit(true);
+              }}
+              onDoubleClick={() => setSplitPercent(50)}
+              className={`w-2.5 shrink-0 cursor-col-resize touch-none flex items-center justify-center transition-colors z-20 ${
+                isResizingSplit
+                  ? 'bg-violet-500'
+                  : 'bg-slate-800 hover:bg-violet-500/80'
+              }`}
+            >
+              <div className="w-0.5 h-10 rounded-full bg-slate-400/80 pointer-events-none" />
+            </div>
+          )}
 
           {/* 우측: 실시간 3D 모델하우스 */}
-          <section className="flex-1 h-full min-w-0">
-            <Viewport3D />
-          </section>
+          {viewLayout !== '2d' && (
+            <section className="flex-1 h-full min-w-0">
+              <Viewport3D />
+            </section>
+          )}
         </div>
 
         {/* 최우측: AI 자동 변환 질문 + 마감재·치수 편집 패널 */}
