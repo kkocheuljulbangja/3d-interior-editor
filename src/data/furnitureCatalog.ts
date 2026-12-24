@@ -4,6 +4,7 @@ export interface FurniturePreset {
   category: FurnitureCategory;
   name: string;
   group:
+    | '디자이너 명품'
     | '거실·침실'
     | '주방·다이닝'
     | '조명 디자인'
@@ -20,6 +21,8 @@ export interface FurniturePreset {
   color: string;
   material: FurnitureItem['material'];
   shortIcon: string;
+  /** AI 실사 렌더링(Pro 엔진)에 자동 전달되는 디자인 스타일 설명 */
+  aiStyleDesc?: string;
 }
 
 export const FURNITURE_CATALOG: FurniturePreset[] = [
@@ -457,6 +460,208 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     material: 'wood',
     shortIcon: '🪜',
   },
+
+  // 국내외 유명 디자이너·브랜드 스타일 18종
+  {
+    category: 'sofa_modular_low',
+    name: '모듈형 로우 소파 (카멜레온다·토고)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 2600, depth: 1050, height: 700 },
+    color: '#e5ddd0',
+    material: 'fabric',
+    shortIcon: '🛋',
+    aiStyleDesc:
+      'Italian designer modular low-profile tufted sofa (B&B Italia Camaleonda / Ligne Roset Togo style) with plush quilted cushions',
+  },
+  {
+    category: 'sofa_curved_boucle',
+    name: '부클레 곡선 라운드 소파',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 2500, depth: 1050, height: 760 },
+    color: '#f2ece1',
+    material: 'fabric',
+    shortIcon: '🛋',
+    aiStyleDesc:
+      'Sculptural curved organic ivory bouclé designer sofa (Pierre Augustin Rose / Vlad Kagan style) with soft rounded silhouette',
+  },
+  {
+    category: 'sofa_swing_fabric',
+    name: '스윙형 모듈 소파 (에싸·자코모)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 2900, depth: 1120, height: 820 },
+    color: '#dcd6cc',
+    material: 'fabric',
+    shortIcon: '🛋',
+    aiStyleDesc:
+      'Modern Korean luxury wide swing-back modular fabric sofa (ESSA / Jakomo style) with deep plush seats and tailored cushions',
+  },
+  {
+    category: 'lounge_chair_ottoman',
+    name: '라운지 체어 & 오토만 (임스 스타일)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 850, depth: 1350, height: 840 },
+    color: '#3f342d',
+    material: 'leather',
+    shortIcon: '🪑',
+    aiStyleDesc:
+      'Iconic mid-century molded walnut plywood and supple black/espresso leather lounge chair with matching ottoman (Herman Miller Eames style)',
+  },
+  {
+    category: 'accent_chair_boucle',
+    name: '라운드 부클레 1인 체어',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 780, depth: 780, height: 760 },
+    color: '#f0eae0',
+    material: 'fabric',
+    shortIcon: '🪑',
+    aiStyleDesc:
+      'Cozy sculptural curved cream bouclé accent armchair (Gubi Pacha / Fritz Hansen style) with enveloping backrest',
+  },
+  {
+    category: 'bed_hotel_wide',
+    name: '호텔식 와이드 패널 침대 (협탁 일체)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 2600, depth: 2200, height: 1150 },
+    color: '#e8e2d8',
+    material: 'fabric',
+    shortIcon: '🛏',
+    aiStyleDesc:
+      '5-star luxury Korean hotel king bed with extra-wide upholstered wall headboard panel, integrated floating nightstands, crisp white hotel linens, and warm LED strip backlight',
+  },
+  {
+    category: 'bed_platform_wood',
+    name: '저상형 원목 평상 침대',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 1950, depth: 2250, height: 780 },
+    color: '#c99e6e',
+    material: 'wood',
+    shortIcon: '🛏',
+    aiStyleDesc:
+      'Japanese-Korean minimalist low-profile solid oak wooden platform bed with wide perimeter deck and soft linen bedding',
+  },
+  {
+    category: 'bed_bunk',
+    name: '원목 2층 침대 (키즈·패밀리)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 1150, depth: 2100, height: 1750 },
+    color: '#d4b083',
+    material: 'wood',
+    shortIcon: '🛏',
+    aiStyleDesc:
+      'Scandinavian solid birch/oak wood kids bunk bed with safety guardrails and integrated wooden ladder',
+  },
+  {
+    category: 'daybed_minimal',
+    name: '미니멀 데이베드 (카우치)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 2000, depth: 920, height: 680 },
+    color: '#d8cfc2',
+    material: 'fabric',
+    shortIcon: '🛋',
+    aiStyleDesc:
+      'Minimalist European designer daybed (Mies van der Rohe / Hay style) with cylindrical bolster pillow and slim legs',
+  },
+  {
+    category: 'dining_oval_ceramic',
+    name: '타원형 세라믹 식탁 (6인용)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 2000, depth: 950, height: 750 },
+    color: '#ece8e1',
+    material: 'white',
+    shortIcon: '🍽',
+    aiStyleDesc:
+      'Luxury modern oval matte ceramic dining table with sculptural fluted pillar legs and 6 Wishbone/designer wood dining chairs',
+  },
+  {
+    category: 'dining_round_marble',
+    name: '원형 대리석 테이블 (튤립 스타일)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 1200, depth: 1200, height: 750 },
+    color: '#f1f3f5',
+    material: 'white',
+    shortIcon: '🍽',
+    aiStyleDesc:
+      'Iconic round Carrara marble tulip pedestal dining table (Knoll Saarinen style) with 4 sculptural curved chairs',
+  },
+  {
+    category: 'coffee_table_round_wood',
+    name: '원형 원목 소파 테이블',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 900, depth: 900, height: 360 },
+    color: '#c29361',
+    material: 'wood',
+    shortIcon: '☕',
+    aiStyleDesc:
+      'Scandinavian solid oak round low coffee table with organic beveled edge and sculpted wooden legs',
+  },
+  {
+    category: 'sideboard_midcentury',
+    name: '미드센추리 원목 사이드보드',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 1800, depth: 450, height: 780 },
+    color: '#9e7048',
+    material: 'wood',
+    shortIcon: '🗄',
+    aiStyleDesc:
+      'Mid-century modern walnut slatted-door sideboard credenza with tapered legs and ceramic decor objects on top',
+  },
+  {
+    category: 'pendant_ph5',
+    name: '다중 갓 펜던트 (PH5 스타일)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 500, depth: 500, height: 280 },
+    elevationMm: 1550,
+    color: '#fff0d4',
+    material: 'metal',
+    shortIcon: '💡',
+    aiStyleDesc:
+      'Iconic Danish Louis Poulsen PH5 multi-layered architectural pendant lamp casting warm glare-free glow',
+  },
+  {
+    category: 'floor_lamp_arco',
+    name: '아치형 플로어 스탠드 (아르코)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 420, depth: 1600, height: 2150 },
+    color: '#ffe6b8',
+    material: 'metal',
+    shortIcon: '💡',
+    aiStyleDesc:
+      'Iconic Italian Flos Arco floor lamp with solid Carrara marble block base, sweeping stainless steel arch, and spun metal dome shade',
+  },
+  {
+    category: 'table_lamp_mushroom',
+    name: '버섯 디자인 테이블 램프',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 320, depth: 320, height: 420 },
+    elevationMm: 720,
+    color: '#ffe0a8',
+    material: 'white',
+    shortIcon: '🍄',
+    aiStyleDesc:
+      'Iconic Murano/Louis Poulsen Panthella opal glass mushroom table lamp emitting soft warm ambient glow',
+  },
+  {
+    category: 'arch_full_mirror',
+    name: '대형 아치형 전신 거울 (반사)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 800, depth: 50, height: 1850 },
+    color: '#d4b483',
+    material: 'metal',
+    shortIcon: '🪞',
+    aiStyleDesc:
+      'Tall luxury arched full-length floor mirror with slim brushed brass/gold frame leaning subtly against wall',
+  },
+  {
+    category: 'fireplace_electric',
+    name: '매립형 모던 벽난로 (불멍 콘솔)',
+    group: '디자이너 명품',
+    dimensionsMm: { width: 1600, depth: 380, height: 850 },
+    color: '#f1ede6',
+    material: 'white',
+    shortIcon: '🔥',
+    aiStyleDesc:
+      'Modern minimalist limestone/matte-white linear electric fireplace mantel console with realistic warm glowing flames',
+  },
 ];
 
 export function isLightFixture(category: FurnitureCategory): boolean {
@@ -464,8 +669,15 @@ export function isLightFixture(category: FurnitureCategory): boolean {
     category === 'downlight' ||
     category === 't5_indirect' ||
     category === 'pendant_light' ||
-    category === 'wall_sconce'
+    category === 'wall_sconce' ||
+    category === 'pendant_ph5' ||
+    category === 'floor_lamp_arco' ||
+    category === 'table_lamp_mushroom'
   );
+}
+
+export function getFurnitureAiStyleDesc(category: FurnitureCategory): string | undefined {
+  return FURNITURE_CATALOG.find((c) => c.category === category)?.aiStyleDesc;
 }
 
 export const LIGHT_KELVIN_SWATCHES = [

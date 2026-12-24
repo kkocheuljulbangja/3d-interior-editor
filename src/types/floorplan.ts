@@ -100,7 +100,26 @@ export type FurnitureCategory =
   | 'curtain_sheer'
   | 'curtain_blackout'
   | 'blind_venetian'
-  | 'full_mirror';
+  | 'full_mirror'
+  // 국내외 유명 디자이너·브랜드 스타일 18종
+  | 'sofa_modular_low'
+  | 'sofa_curved_boucle'
+  | 'sofa_swing_fabric'
+  | 'lounge_chair_ottoman'
+  | 'accent_chair_boucle'
+  | 'bed_hotel_wide'
+  | 'bed_platform_wood'
+  | 'bed_bunk'
+  | 'daybed_minimal'
+  | 'dining_oval_ceramic'
+  | 'dining_round_marble'
+  | 'coffee_table_round_wood'
+  | 'sideboard_midcentury'
+  | 'pendant_ph5'
+  | 'floor_lamp_arco'
+  | 'table_lamp_mushroom'
+  | 'arch_full_mirror'
+  | 'fireplace_electric';
 
 export interface FurnitureItem {
   id: string;

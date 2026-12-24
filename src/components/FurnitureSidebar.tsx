@@ -5,6 +5,7 @@ import { useFloorPlanStore } from '../store/useFloorPlanStore';
 import type { LayoutSlotKey } from '../types/floorplan';
 
 const GROUPS: Array<
+  | '디자이너 명품'
   | '거실·침실'
   | '주방·다이닝'
   | '커튼·블라인드'
@@ -12,6 +13,7 @@ const GROUPS: Array<
   | '화장실·욕실'
   | '수납·서재·기타'
 > = [
+  '디자이너 명품',
   '거실·침실',
   '주방·다이닝',
   '커튼·블라인드',
@@ -24,9 +26,9 @@ const SLOTS: LayoutSlotKey[] = ['A', 'B', 'C'];
 
 export const FurnitureSidebar: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
-  // 기본은 '거실·침실'만 열리고 나머지는 접혀 있어 6개 카테고리가 한눈에 보임
+  // 기본은 '디자이너 명품'만 열리고 나머지는 접혀 있어 7개 카테고리가 한눈에 보임
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    '거실·침실': true,
+    '디자이너 명품': true,
   });
 
   const toggleGroup = (group: string) => {

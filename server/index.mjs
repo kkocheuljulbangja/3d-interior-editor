@@ -722,7 +722,8 @@ Transform the attached eye-level 3D viewport screenshot into a genuine, ultra-ph
 1. STRICTLY preserve the EXACT camera angle, room proportions, wall positions (including slanted walls), window/door placements, and furniture layout shown in the 3D screenshot.
 2. Render as a REAL full-scale lived-in Korean luxury apartment interior — NOT a miniature model, NOT a dollhouse.
 3. Add realistic ceiling finish with recessed LED downlights, crisp baseboard molding, natural daylight streaming through windows with realistic city/sky view outside, realistic wood grain / porcelain tile / silk wallpaper / fabric textures, and natural soft shadows.
-4. Remove all 3D grid lines and dark viewport background.
+4. Faithfully render each placed furniture item's exact designer silhouette, upholstery, wood grain, and lighting style listed in [FINISHES & CONDITIONS] below.
+5. Remove all 3D grid lines and dark viewport background.
 
 [FINISHES & CONDITIONS]
 - Space: ${roomName || '한국 아파트 실내'}
@@ -908,7 +909,7 @@ ${ALLOWED_WALL_MATERIALS.join(', ')}
 ${ALLOWED_FLOOR_MATERIALS.join(', ')}
 
 [허용 가구·조명·커튼·거울 category ID]
-bed(퀸침대), bed_single(싱글침대), sofa_straight(일자소파), sofa_l(L자소파), recliner(리클라이너), tv_stand(거실장), coffee_table(소파테이블), side_table(사이드테이블), rug(러그), potted_plant(화분), air_conditioner(에어컨), dining_table(식탁세트), kitchen_island(주방아일랜드), kitchen_sink(싱크대), kitchen_upper_cabinet(주방상부장), kitchen_tall_cabinet(키큰장), bar_stool_table(홈바테이블), refrigerator(냉장고), kimchi_fridge(김치냉장고), wardrobe(붙박이장), dresser(서랍장), desk_set(책상세트), desk_l(L자책상), bookshelf(책장), display_cabinet(유리장식장), shoe_cabinet(신발장), system_hanger(시스템행거), console_table(콘솔테이블), floor_lamp(플로어스탠드), vanity(화장대), washer_tower(세탁기건조기), partition(가벽파티션), toilet(양변기), vanity_sink(세면대), bathtub(욕조), shower_glass(샤워부스유리), bath_mirror(욕실거울장), wall_cabinet(벽돌출장), downlight(매립다운라이트), t5_indirect(T5간접조명바), pendant_light(식탁펜던트조명), wall_sconce(벽부등), curtain_sheer(쉬폰커튼), curtain_blackout(암막커튼), blind_venetian(우드블라인드), full_mirror(전신거울)
+bed(퀸침대), bed_single(싱글침대), sofa_straight(일자소파), sofa_l(L자소파), recliner(리클라이너), tv_stand(거실장), coffee_table(소파테이블), side_table(사이드테이블), rug(러그), potted_plant(화분), air_conditioner(에어컨), dining_table(식탁세트), kitchen_island(주방아일랜드), kitchen_sink(싱크대), kitchen_upper_cabinet(주방상부장), kitchen_tall_cabinet(키큰장), bar_stool_table(홈바테이블), refrigerator(냉장고), kimchi_fridge(김치냉장고), wardrobe(붙박이장), dresser(서랍장), desk_set(책상세트), desk_l(L자책상), bookshelf(책장), display_cabinet(유리장식장), shoe_cabinet(신발장), system_hanger(시스템행거), console_table(콘솔테이블), floor_lamp(플로어스탠드), vanity(화장대), washer_tower(세탁기건조기), partition(가벽파티션), toilet(양변기), vanity_sink(세면대), bathtub(욕조), shower_glass(샤워부스유리), bath_mirror(욕실거울장), wall_cabinet(벽돌출장), downlight(매립다운라이트), t5_indirect(T5간접조명바), pendant_light(식탁펜던트조명), wall_sconce(벽부등), curtain_sheer(쉬폰커튼), curtain_blackout(암막커튼), blind_venetian(우드블라인드), full_mirror(전신거울), sofa_modular_low(모듈형로우소파/카멜레온다·토고), sofa_curved_boucle(부클레곡선소파), sofa_swing_fabric(스윙형모듈소파/에싸·자코모), lounge_chair_ottoman(임스라운지체어), accent_chair_boucle(부클레1인체어), bed_hotel_wide(호텔식와이드침대), bed_platform_wood(저상형원목평상침대), bed_bunk(원목2층침대), daybed_minimal(미니멀데이베드), dining_oval_ceramic(타원형세라믹식탁), dining_round_marble(원형대리석테이블), coffee_table_round_wood(원형원목소파테이블), sideboard_midcentury(미드센추리사이드보드), pendant_ph5(PH5다중갓펜던트), floor_lamp_arco(아르코아치스탠드), table_lamp_mushroom(버섯테이블램프), arch_full_mirror(아치형전신거울), fireplace_electric(모던벽난로콘솔)
 
 [지원 액션 형식 (actions 배열 요소)]
 1. { "type": "set_wall_material_all", "materialId": "warm-white" }

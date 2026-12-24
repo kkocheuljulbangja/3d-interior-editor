@@ -21,6 +21,7 @@ import type {
 import { getPresetForOpening } from '../data/openingCatalog';
 import {
   FURNITURE_CATALOG,
+  getFurnitureAiStyleDesc,
   getFurnitureMinElevationMm,
   isLightFixture,
 } from '../data/furnitureCatalog';
@@ -1851,7 +1852,14 @@ export const useFloorPlanStore = create<FloorPlanStore>((set, get) => ({
     };
     const furnitureSummary =
       state.project.furniture.length > 0
-        ? state.project.furniture.map((f) => `${f.name}(${f.material})`).join(', ')
+        ? state.project.furniture
+            .map((f) => {
+              const styleDesc = getFurnitureAiStyleDesc(f.category);
+              return styleDesc
+                ? `${f.name} [${styleDesc}] (color:${f.color}, material:${f.material})`
+                : `${f.name}(${f.material}, color:${f.color})`;
+            })
+            .join('; ')
         : '현재 배치된 가구 없음 (빈 실내 공간)';
 
     try {
