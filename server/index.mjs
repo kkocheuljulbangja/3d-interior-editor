@@ -13,6 +13,7 @@ const PORT = Number(process.env.PORT || 3001);
 const DEFAULT_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview').trim();
 const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || 'HIGH').trim().toUpperCase();
 const IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').trim();
+const IMAGE_PRO_MODEL = (process.env.GEMINI_IMAGE_PRO_MODEL || 'gemini-3-pro-image').trim();
 const DAILY_RENDER_LIMIT = Math.max(1, Number(process.env.DAILY_RENDER_LIMIT || 30));
 const DAILY_ANALYZE_LIMIT = Math.max(1, Number(process.env.DAILY_ANALYZE_LIMIT || 20));
 const DAILY_EDIT_LIMIT = Math.max(1, Number(process.env.DAILY_EDIT_LIMIT || 50));
@@ -47,8 +48,9 @@ const FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
 ];
 const IMAGE_FALLBACK_MODELS = [
-  'gemini-3.1-flash-image',
   'gemini-3-pro-image',
+  'gemini-3-pro-image-preview',
+  'gemini-3.1-flash-image',
   'gemini-3.1-flash-image-preview',
 ];
 
@@ -117,6 +119,7 @@ app.get('/api/health', (_req, res) => {
     hasApiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
     model: DEFAULT_MODEL,
     imageModel: IMAGE_MODEL,
+    imageProModel: IMAGE_PRO_MODEL,
     thinkingLevel: THINKING_LEVEL,
     dailyRenderLimit: renderQuota.limit,
     dailyRenderRemaining: renderQuota.remaining,
@@ -752,13 +755,28 @@ Transform the attached top-down/isometric 3D apartment floorplan screenshot into
 
 Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan render on a clean seamless studio backdrop.`;
 
-    const modelsToTry = [
-      IMAGE_MODEL,
-      ...IMAGE_FALLBACK_MODELS.filter((m) => m !== IMAGE_MODEL),
-    ];
+    const targetImageModel =
+      renderQuality === 'final' ? IMAGE_PRO_MODEL : IMAGE_MODEL;
+    const orderedFallbacks =
+      renderQuality === 'final'
+        ? [
+            'gemini-3-pro-image',
+            'gemini-3-pro-image-preview',
+            IMAGE_MODEL,
+            ...IMAGE_FALLBACK_MODELS,
+          ]
+        : [IMAGE_MODEL, ...IMAGE_FALLBACK_MODELS];
+    const modelsToTry = Array.from(
+      new Set([targetImageModel, ...orderedFallbacks])
+    );
+
+    const proQualityBoost =
+      renderQuality === 'final'
+        ? '\n\n[PRO ARCHITECTURAL VISUALIZATION QUALITY]\n- Shot on full-frame architectural tilt-shift camera, ultra-crisp vertical lines, physically accurate global illumination (GI), soft contact ambient occlusion shadows under furniture legs and baseboards, subtle specular highlights on porcelain tile/wood grain/metal fixtures, realistic fabric weave, and natural warm light bounce from recessed downlights and T5 cove lighting.'
+        : '';
 
     let response = null;
-    let usedModel = IMAGE_MODEL;
+    let usedModel = targetImageModel;
     let lastErrText = '';
 
     for (const modelName of modelsToTry) {
@@ -775,7 +793,7 @@ Output a single crisp, clean, high-resolution 3D architectural cutaway floorplan
             {
               role: 'user',
               parts: [
-                { text: renderPrompt },
+                { text: `${renderPrompt}${proQualityBoost}` },
                 {
                   inlineData: {
                     mimeType: inputMime,

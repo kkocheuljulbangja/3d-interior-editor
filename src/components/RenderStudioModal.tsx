@@ -494,6 +494,7 @@ export const RenderStudioModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setRenderQuality('draft')}
+                      title="가벼운 Flash 엔진(512px)으로 빠르게 구도·분위기를 먼저 확인해 크레딧을 절약해"
                       className={`p-2 rounded-lg border text-left transition ${
                         renderQuality === 'draft'
                           ? 'bg-emerald-950/60 border-emerald-400 text-white'
@@ -501,11 +502,12 @@ export const RenderStudioModal: React.FC = () => {
                       }`}
                     >
                       <div className="text-[11px] font-bold text-emerald-300">⚡ 테스트 저화질</div>
-                      <div className="text-[9px] text-slate-400 mt-0.5">512px · 크레딧 절약</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">512px · Flash 절약</div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setRenderQuality('final')}
+                      title="상위 Pro 엔진(2K)으로 빛·그림자·마감재 질감을 전문가급 고화질로 렌더링해"
                       className={`p-2 rounded-lg border text-left transition ${
                         renderQuality === 'final'
                           ? 'bg-fuchsia-950/60 border-fuchsia-400 text-white'
@@ -513,7 +515,7 @@ export const RenderStudioModal: React.FC = () => {
                       }`}
                     >
                       <div className="text-[11px] font-bold text-fuchsia-300">✨ 최종 Full HD</div>
-                      <div className="text-[9px] text-slate-400 mt-0.5">16:9 2K 고화질</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">2K · Pro 고화질</div>
                     </button>
                   </div>
                 </div>
