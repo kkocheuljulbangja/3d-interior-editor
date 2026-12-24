@@ -21,6 +21,8 @@ export interface FurniturePreset {
   color: string;
   material: FurnitureItem['material'];
   shortIcon: string;
+  /** 마우스 호버 말풍선에 표시되는 쉬운 한글 스타일·특징 설명 */
+  koDesc?: string;
   /** AI 실사 렌더링(Pro 엔진)에 자동 전달되는 디자인 스타일 설명 */
   aiStyleDesc?: string;
 }
@@ -470,6 +472,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#e5ddd0',
     material: 'fabric',
     shortIcon: '🛋',
+    koDesc: '카멜레온다·토고 스타일의 푹신한 퀼팅 블록형 저상 모듈 소파',
     aiStyleDesc:
       'Italian designer modular low-profile tufted sofa (B&B Italia Camaleonda / Ligne Roset Togo style) with plush quilted cushions',
   },
@@ -481,6 +484,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#f2ece1',
     material: 'fabric',
     shortIcon: '🛋',
+    koDesc: '부드러운 곡선 실루엣과 포근한 부클레 원단의 유럽풍 라운드 소파',
     aiStyleDesc:
       'Sculptural curved organic ivory bouclé designer sofa (Pierre Augustin Rose / Vlad Kagan style) with soft rounded silhouette',
   },
@@ -492,6 +496,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#dcd6cc',
     material: 'fabric',
     shortIcon: '🛋',
+    koDesc: '국내 인기 에싸·자코모 스타일의 넓고 깊은 스윙 등받이 패브릭 소파',
     aiStyleDesc:
       'Modern Korean luxury wide swing-back modular fabric sofa (ESSA / Jakomo style) with deep plush seats and tailored cushions',
   },
@@ -503,6 +508,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#3f342d',
     material: 'leather',
     shortIcon: '🪑',
+    koDesc: '월넛 곡목 프레임과 고급 가죽 쿠션, 발받침이 세트로 구성된 클래식 1인 라운지 체어',
     aiStyleDesc:
       'Iconic mid-century molded walnut plywood and supple black/espresso leather lounge chair with matching ottoman (Herman Miller Eames style)',
   },
@@ -514,6 +520,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#f0eae0',
     material: 'fabric',
     shortIcon: '🪑',
+    koDesc: '둥글게 감싸주는 등받이가 아늑한 북유럽 스타일 부클레 포인트 암체어',
     aiStyleDesc:
       'Cozy sculptural curved cream bouclé accent armchair (Gubi Pacha / Fritz Hansen style) with enveloping backrest',
   },
@@ -525,6 +532,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#e8e2d8',
     material: 'fabric',
     shortIcon: '🛏',
+    koDesc: '넓은 패브릭 헤드보드에 양쪽 협탁과 따뜻한 간접 LED가 일체형으로 붙은 5성급 호텔 침대',
     aiStyleDesc:
       '5-star luxury Korean hotel king bed with extra-wide upholstered wall headboard panel, integrated floating nightstands, crisp white hotel linens, and warm LED strip backlight',
   },
@@ -536,6 +544,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#c99e6e',
     material: 'wood',
     shortIcon: '🛏',
+    koDesc: '넓은 원목 평상 데크 위에 매트리스가 낮게 올라가는 차분한 우드 미니멀 침대',
     aiStyleDesc:
       'Japanese-Korean minimalist low-profile solid oak wooden platform bed with wide perimeter deck and soft linen bedding',
   },
@@ -547,6 +556,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#d4b083',
     material: 'wood',
     shortIcon: '🛏',
+    koDesc: '아이 방이나 패밀리룸에 어울리는 안전가드 포함 북유럽 원목 2층 침대',
     aiStyleDesc:
       'Scandinavian solid birch/oak wood kids bunk bed with safety guardrails and integrated wooden ladder',
   },
@@ -558,6 +568,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#d8cfc2',
     material: 'fabric',
     shortIcon: '🛋',
+    koDesc: '원통형 볼스터 쿠션과 슬림한 다리가 돋보이는 서재·창가 휴식용 데이베드',
     aiStyleDesc:
       'Minimalist European designer daybed (Mies van der Rohe / Hay style) with cylindrical bolster pillow and slim legs',
   },
@@ -569,6 +580,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#ece8e1',
     material: 'white',
     shortIcon: '🍽',
+    koDesc: '부드러운 타원형 무광 세라믹 상판과 조형적 원기둥 다리의 6인용 고급 식탁 세트',
     aiStyleDesc:
       'Luxury modern oval matte ceramic dining table with sculptural fluted pillar legs and 6 Wishbone/designer wood dining chairs',
   },
@@ -580,6 +592,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#f1f3f5',
     material: 'white',
     shortIcon: '🍽',
+    koDesc: '중앙 튤립형 받침대와 화이트 대리석 원형 상판의 4인용 다이닝·카페 테이블',
     aiStyleDesc:
       'Iconic round Carrara marble tulip pedestal dining table (Knoll Saarinen style) with 4 sculptural curved chairs',
   },
@@ -591,6 +604,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#c29361',
     material: 'wood',
     shortIcon: '☕',
+    koDesc: '따뜻한 원목 질감의 둥근 상판과 3발 다리로 소파 앞을 부드럽게 채워주는 티테이블',
     aiStyleDesc:
       'Scandinavian solid oak round low coffee table with organic beveled edge and sculpted wooden legs',
   },
@@ -602,6 +616,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#9e7048',
     material: 'wood',
     shortIcon: '🗄',
+    koDesc: '월넛 원목 간살 도어와 사선 다리가 어우러진 거실·다이닝 포인트 수납장',
     aiStyleDesc:
       'Mid-century modern walnut slatted-door sideboard credenza with tapered legs and ceramic decor objects on top',
   },
@@ -614,6 +629,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#fff0d4',
     material: 'metal',
     shortIcon: '💡',
+    koDesc: '식탁 위에 눈부심 없이 은은한 빛을 내려주는 북유럽 루이스폴센 PH5 스타일 3단 펜던트 조명',
     aiStyleDesc:
       'Iconic Danish Louis Poulsen PH5 multi-layered architectural pendant lamp casting warm glare-free glow',
   },
@@ -625,6 +641,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#ffe6b8',
     material: 'metal',
     shortIcon: '💡',
+    koDesc: '대리석 받침대와 긴 스테인리스 아치로 소파 위를 우아하게 비추는 이탈리아 아르코 스탠드',
     aiStyleDesc:
       'Iconic Italian Flos Arco floor lamp with solid Carrara marble block base, sweeping stainless steel arch, and spun metal dome shade',
   },
@@ -637,6 +654,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#ffe0a8',
     material: 'white',
     shortIcon: '🍄',
+    koDesc: '협탁이나 사이드보드 위에 올려두는 둥근 버섯 모양의 포근한 무드 테이블 조명',
     aiStyleDesc:
       'Iconic Murano/Louis Poulsen Panthella opal glass mushroom table lamp emitting soft warm ambient glow',
   },
@@ -648,6 +666,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#d4b483',
     material: 'metal',
     shortIcon: '🪞',
+    koDesc: '슬림한 골드 프레임의 아치형 전신 거울 — 3D 화면에서 반대편 공간이 각도에 맞춰 실시간 반사돼',
     aiStyleDesc:
       'Tall luxury arched full-length floor mirror with slim brushed brass/gold frame leaning subtly against wall',
   },
@@ -659,6 +678,7 @@ export const FURNITURE_CATALOG: FurniturePreset[] = [
     color: '#f1ede6',
     material: 'white',
     shortIcon: '🔥',
+    koDesc: '거실 아트월에 따뜻한 불꽃 분위기를 더해주는 미니멀 스톤 스타일 모던 전기 벽난로',
     aiStyleDesc:
       'Modern minimalist limestone/matte-white linear electric fireplace mantel console with realistic warm glowing flames',
   },

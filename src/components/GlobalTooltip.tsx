@@ -115,7 +115,7 @@ export const GlobalTooltip: React.FC = () => {
         top: `${tip.y}px`,
         transform: tip.placeAbove ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
       }}
-      className="fixed z-[9999] pointer-events-none max-w-[260px] px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-violet-400/60 text-[11px] font-medium text-slate-100 leading-snug shadow-2xl text-center backdrop-blur-sm"
+      className="fixed z-[9999] pointer-events-none max-w-[280px] px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-violet-400/60 text-[11px] font-medium text-slate-100 leading-snug shadow-2xl text-center backdrop-blur-sm whitespace-pre-line"
     >
       {tip.text}
     </div>
